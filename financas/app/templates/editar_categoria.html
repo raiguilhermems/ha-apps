@@ -24,7 +24,6 @@
           <option value="pessoa" {% if tag.kind == 'pessoa' %}selected{% endif %}>Pessoa</option>
         </select>
       </label>
-      <label class="check"><input type="checkbox" name="excludes" {% if tag.excludes_from_total %}checked{% endif %}> Não soma no total</label>
       <button type="submit" class="primary">Salvar</button>
     </form>
   </div>

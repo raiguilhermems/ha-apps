@@ -1,6 +1,6 @@
 # HANDOFF — FinHome (antes Finanças; app de finanças pessoais para Home Assistant)
 
-Use este arquivo para retomar o projeto em um novo chat. Estado em 23/11/2026 (versão 2026.11.1).
+Use este arquivo para retomar o projeto em um novo chat. Estado em 03/12/2026 (versão 2026.12.0 pronta para commit, ainda não commitada; testes a rodar pelo usuário).
 
 ## 1. Arquitetura e stack
 
@@ -24,6 +24,7 @@ Cada nome de categoria é único no banco (`Tag.name` é UNIQUE). O campo `Tag.k
 - **categoria:** tipo comum, criado digitando o nome nos lançamentos.
 - **pessoa:** quem deve ou deve a você. Agrupa tudo do mesmo nome (receitas a receber e despesas manuais).
 - **recorrente:** criada automaticamente a partir de cada recorrência (receita ou despesa). Tem hiperlink e é renomeada junto com a recorrência.
+- **Cartão:** cada cartão tem uma categoria comum com o nome dele, mostrada na seção Cartões da aba Categorias (`tags_dos_cartoes`; a tela da categoria mostra "cartão" nesse caso; `nomes_exibidos_dos_cartoes` dá o nome como cadastrado para exibição, enquanto o banco guarda minúsculas; Cartões tem um ícone que leva a ela) (`tag_do_cartao`, `services/cartoes.py`). A despesa da fatura (`recalcular`, `garantir_fatura`) é marcada com ela, e o backfill (`_backfill_categorias_de_cartao`, em `db.py`) faz isso para cartões antigos. Renomear o cartão renomeia a categoria (`_renomear_tag_do_cartao`). O relatório da categoria mostra o valor do cartão mês a mês.
 
 Regras de nome:
 - Nome repetido entre categoria, recorrente e pessoa é bloqueado. Não há subtipo com unicidade por tipo+nome.
@@ -50,9 +51,34 @@ Regras de nome:
   - Ignorada antes: cadastra como a receber e remove da lista de ignoradas.
   - Se alguma linha estiver marcada sem nome, nada é gravado.
   - Categorias digitadas na prévia são conferidas antes de gravar (nome de recorrente bloqueia, nada é gravado).
-- **Tela Parcelados:** seção "A receber" primeiro, depois "A pagar". Cards: Saldo a pagar, Saldo a receber, Parcelamentos ativos.
-- **Desconto por antecipação (2026.11.1):** estimativa mostrada no plano a pagar, com as parcelas dos meses seguintes (o mês atual fica de fora, pois está aberto). Juros compostos com taxa efetiva anual: `valor / (1 + taxa)^(dias/365)`, com `dias` a partir de hoje. Taxa em Configurações (`taxa_desconto`, padrão 10,58). Função `desconto_antecipacao` em `parcelados.py`, que recebe a lista `(vencimento, valor)`. Planos a receber não têm desconto.
+- **Tela Parcelados:** seções recolhidas "A receber", "A pagar" e "Concluídos" (esta última, parcelamentos já quitados). Cards: Saldo a pagar, Saldo a receber, Parcelamentos ativos.
+- **Desconto por antecipação (2026.11.1):** estimativa mostrada no plano a pagar, com as parcelas dos meses seguintes (o mês atual fica de fora, pois está aberto). Juros compostos com taxa efetiva anual: `valor / (1 + taxa)^(dias/365)`, com `dias` a partir de hoje. Taxa em Configurações (`taxa_desconto`, padrão 10,58). Função `desconto_antecipacao` em `parcelados.py`, que recebe a lista `(vencimento, valor)`. Só compras no cartão (`account_id` preenchido) têm desconto; planos a receber e boleto/carnê não. Com cartão, a parcela da fatura aberta fica de fora (`mes_da_fatura_aberta`).
 - **Cadastro e edição de parcelamento:** categorias conferidas da mesma forma. O erro aparece como aviso na própria tela (0.0.22).
+
+## 3b. Fatura de cartão e reembolsos (2026.11.2)
+
+- **Cadastro do cartão:** nome, vencimento (`dia_pagamento`) e fechamento (`dia_fechamento`). Cartões criados por parcela ou recorrência podem vir sem as datas: ficam "cadastro incompleto". A fatura só exige o vencimento (`garantir_fatura`).
+- **Fatura do mês** (`FaturaCartao`, `fatura_cartao`, uma por cartão e mês): `total_cents` digitado pelo usuário (nunca vem do CSV), `terceiro_cents` (soma dos itens de terceiro), `liquido_cents` (total menos terceiros, guardado para histórico), `pessoa` (display).
+- **Itens da fatura** (`FaturaItem`, `fatura_item`): `kind` = vencimento (à vista), parcelado ou manual (valor de terceiro digitado à mão). `destino` = sua | terceiro; `pessoa` normalizada; `categorias` só para registro; `plan_id` nos parcelados; `data_compra` e `nome_original` para reconhecer duplicados.
+- **Recálculo** (`recalcular`, chamado por lançar fatura e pela importação):
+  - despesa no Início = líquido (total − todos os itens de terceiro), no vencimento, sem `account_id`;
+  - um **reembolso** por pessoa (`Transaction.reembolso = True`, `fatura_id` preenchido), no vencimento, só para itens à vista e manuais de terceiro. Categoria pessoa.
+  - parcelado de terceiro não gera reembolso aqui: segue o cronograma do plano a receber (opção a). Mas sai do líquido da fatura.
+  - se o reembolso ou a despesa já estiverem pagos/recebidos, a mudança de valor é bloqueada com aviso.
+- **Reembolso não é receita:** `monthly_summary` ignora `reembolso`. Motivo: a despesa já é líquida; contar o reembolso como receita contaria o terceiro duas vezes.
+- **Migração** (`db._backfill`, roda a cada start, idempotente): parcelas a receber viram reembolso; a receita "pago por terceiro" antiga vira reembolso ligado à fatura; terceiro digitado antes vira item manual; `liquido_cents` é preenchido. Efeito prático: saldos de meses com "pago por terceiro" antigo caem no valor certo (a receita de terceiro deixa de contar).
+- **Importação** (`importacao.py`, `previa_fatura.html`): prévia com duas seções. Parcelados (como antes). Compras à vista: "nova", "já lançada" (mesma data, título e valor em item de vencimento do cartão) ou "ignorada antes" (`ImportacaoIgnorada`, total 0). Cada linha marcada pode ser "de outra pessoa". `gravar(..., total_cents)`: sem total, só parcelados (compatível com os testes antigos). A diferença entre a soma do CSV e o total é só aviso (`diferenca_total`).
+- **Início:** lançamentos da fatura e reembolsos não podem ser editados nem excluídos (`MSG_FATURA`). Aparecem com a etiqueta "fatura".
+- **Pagamento** (`alternar_pagamento`): ao pagar a despesa da fatura, quita as despesas pendentes com `account_id` do cartão e vencimento no mês. Desfazer só volta a despesa; as parcelas não são revertidas, de propósito.
+- **Excluir fatura:** bloqueada se a despesa ou algum reembolso estiver pago. Apaga itens, reembolsos e despesa. Os parcelados criados pela importação continuam (são do plano).
+- **Fechamento:** `fechamento_fatura` usa o mês anterior quando o fechamento cai depois do vencimento no calendário.
+- **Campo Terceiros do Início:** removido da tela. `third_party_cents` continua no banco, sem efeito.
+- **Edição de compras:** `GET/POST /cartoes/{id}/fatura/editar` (tela `editar_fatura.html`, no padrão da prévia). Uma gravação para a fatura inteira, tudo ou nada. Destino vem do campo Terceiro: nome = de terceiro; em branco = sua. Compra parcelada também se edita aqui (`_editar_parcelado`): pagar → terceiro converte o plano em a receber e atualiza as parcelas pendentes; parcelado de terceiro não volta a ser seu por aqui (erro; exclua em Parcelados). Remover uma compra parcelada pela fatura apaga o parcelado inteiro, com a parte de terceiro (`_editar_parcelado`/`excluir_item` → `apagar_parcelado`); excluir o parcelado em Parcelados também tira as compras dele das faturas (`apagar_parcelado`). Com fatura paga, ambos são bloqueados. A parte de terceiro de compra dividida muda pela fatura ou em Parcelados, sempre no parcelado inteiro (`editar_divisao`). O valor de cada compra vem do CSV e não muda aqui.
+- **Remover compra à vista** grava a linha em `ImportacaoIgnorada` (total 0), para não voltar como nova numa reimportação.
+- **Renomear pessoa** (`renomear_pessoa`) também atualiza `FaturaItem.pessoa` e recalcula as faturas afetadas (`renomear_pessoa_nas_faturas`). Sem isso, o próximo recálculo recriava o reembolso com o nome antigo.
+- **Gráficos:** reembolso não entra em receitas. Nas categorias e pessoas, aparece como série própria "A receber" (laranja) no gráfico e no cartão (`charts.py`: `categoria_mensal`, `totais_grafico`). O resumo do período soma as mesmas barras. A opção "não soma no total" saiu da tela; a categoria `terceiro` antiga continua fora do total.
+- **Testes:** `test_fatura_reembolso.py`, `test_correcoes_reembolso.py` (remoção, renomear, migração idempotente, parcelado editado pela fatura, bloqueio de terceiro → seu), `test_parcelados.py` (desconto só para cartão). A renderização das telas não tem teste automatizado: o projeto não usa `TestClient`.
+- **Pendente:** capturas de tela (`docs/*.png`) e banco demo precisam ser refeitos depois desta versão. Antes de publicar, testar a migração com uma cópia do banco real.
 
 ## 4. Início e gráficos (regras vigentes)
 
@@ -62,9 +88,12 @@ Regras de nome:
   - O mês atual tem contorno.
 - **Parcelas por mês** (gráfico da tela Parcelados): soma só as parcelas a pagar. As parcelas a receber ficam de fora.
 - **Decidido e removido:** somatório dos últimos N meses e projeção dos próximos 3 meses no Início. A tela mostra só o mês de referência (decisão do usuário em 19/11/2026).
+- **Lançamentos do mês:** três seções recolhíveis, na ordem Receitas, Despesas e Terceiros. Receitas e Despesas abrem por padrão; Terceiros fica fechada. Cada uma mostra a quantidade e o total no título; as cores ficam nas linhas (verde, laranja, vermelha), não na borda da seção (`index.html`, macro `tabela_lanc`).
 
 ## 5. O que já está pronto e funcionando
 
+- **Versão 2026.12.0 (pronta, ainda não commitada):** cartão vira categoria, com a despesa da fatura nela (`tag_do_cartao`, backfill em `db.py`); seções Pessoas, Recorrentes e Categorias recolhidas; cores do Início só nas linhas; parcelado dividido editável em Parcelados e na fatura (`editar_divisao`); exclusão de parcelado pela fatura (`apagar_parcelado`); prévia ordenada por situação, com o desconto na mesma linha; a receber nos gráficos e cartões de categoria e pessoa, em laranja, e opção "não soma no total" removida; terceiro à mão com nome, mês e cartão ("Arlete · fatura dez/2026 · Nubank Raí"); seções recolhidas em Parcelados, Recorrentes, Cartões e Início; comparação de pessoa sem diferenciar maiúsculas; changelog e DOCS atualizados. README sem mudança (lista de funcionalidades não mudou).
+- **Versão 2026.11.2 (pronta para testes, ainda não publicada):** fatura de cartão com reembolso (seção 3b); edição de compras; campo Terceiros removido do Início; documentação de duplicados (`DOCS.md`, README); testes em `test_faturas.py`, `test_fatura_reembolso.py`, `test_correcoes_reembolso.py`, `test_cartoes.py` e `test_rotas.py`.
 - **Versão 0.0.20** (mesclada na principal). Testes OK.
 - **Versão 0.0.21 (publicada na `main` com tag `v0.0.21`; testes OK):**
   - Categorias automáticas de recorrente e de pessoa, com trava de nomes e renomeação propagada (`app/services/tags.py`, `recurring.py`, `edit.py`, `parcelados.py`).
@@ -78,7 +107,7 @@ Regras de nome:
   - Atenção: cria a coluna `recurring_rule.tag_id` (migração automática).
 - **Versão 2026.11.0 (nome FinHome, ícone e versão na tela):** nome, slug e títulos das telas trocados; ícone no topo e favicon (`_nav.html`, `_style.html`); versão em Configurações (`web.py`, `configuracoes.html`); menu reordenado (Início, Recorrentes, Parcelados, Investimentos, Categorias, Cartões, Configurações); espaço entre título e navegação de mês corrigido; `seed_demo.py` com cartões, pessoas a receber e recorrente pausada; scripts de demonstração funcionam sem `PYTHONPATH`.
 - **Versão 0.0.22 (visual e mensagens):** telas padronizadas (`_style.html`, `_macros.html`, `_chart.html`); ações das listas em ícones; erros de cadastro e edição em banner nas telas; confirmações de sucesso; capitalização (pessoa e recorrente em minúsculas, categoria como digitada); nome de categoria conferido com `reservar_categoria` ao criar; `ValueError` de parcelados, pessoa e lançamentos tratado como banner (sem 500); `tags_com_id_by_tx` e as categorias do plano e da recorrência trazem `kind`.
-- **Versão 2026.11.1:** desconto por antecipação (Parcelados e Configurações, `taxa_desconto`); pessoas com primeira letra maiúscula na exibição; recorrente de cartão com ajuste de fim de semana em `generate_all` (`vencimento_fatura`); testes do desconto e do fim de semana.
+- **Versão 2026.11.1 (publicada, tag `v2026.11.1`, testes OK):** desconto por antecipação (Parcelados e Configurações, `taxa_desconto`); pessoas com primeira letra de cada palavra maiúscula (`nome_proprio` em `util.py`, filtro `pessoa`); categorias e recorrentes em minúsculas; recorrente de cartão com ajuste de fim de semana em `generate_all` (`vencimento_fatura`); README atualizado; testes do desconto, do fim de semana e de `nome_proprio`.
 - Início com receitas e despesas separadas, status, atrasados e gráfico.
 - Parcelados (pagar e receber), com edição e exclusão.
 - Importação da fatura do Nubank (CSV): prévia, reconhecimento de compras já cadastradas e ignoradas, reimportação no mês seguinte, mensagem de resultado após gravar.
@@ -99,7 +128,7 @@ Ordem sugerida. Itens com (usuário) dependem de decisão ou ação sua.
 4. **Compra parcelada como filtro:** o tipo "compra" com categoria própria, para filtrar uma compra parcelada como já se faz com pessoa.
 5. ~~**Selo "recorrente"**~~ já existe em `tag_detalhe.html` (conferido na 2026.11.1).
 6. **Liberar nome de recorrente excluída** quando a categoria antiga não tiver lançamentos (hoje fica bloqueado).
-7. **Fatura do cartão como total mensal** (não coberto).
+7. ~~**Fatura do cartão como total mensal**~~ feito na 2026.11.2 (seção 3b). Pendente: desfazer a fatura não reverte as parcelas, por decisão.
 8. **Filtros livres de categoria** (não coberto).
 9. **Testes automatizados** do fluxo novo: sugerido `test_categorias_recorrente.py` e testes de `charts.py` para `antes`/`depois` e futuro/atual.
 10. **Itens antigos da 0.0.20:**
@@ -134,6 +163,7 @@ Combinado com o usuário: não fazer agora.
   - Sem CSRF nos formulários. Exige token em todos os formulários.
   - Dependências sem versão fixa e Chart.js sem SRI. Fixar versões em `requirements.txt` e adicionar `integrity` ao Chart.js.
   - Dados e backups em texto puro (informativo).
+- **Capturas de tela (docs/*.png):** script pronto em `financas/scripts/capturar_telas.py` (desktop, Playwright, Chart.js local). As imagens são geradas na máquina do usuário, porque o assistente não tem FastAPI/SQLModel nem acesso à internet para rodar o app.
 - **Nome e ícone do app:** não escolhidos. Sugestões: Lar Financeiro, Homeledger, Cofre Local. Ícone preferido: casa com barras (estilo HA).
 - **Chart.js:** manter o CDN (o app só roda com internet no HA).
 

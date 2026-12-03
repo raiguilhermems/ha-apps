@@ -12,13 +12,12 @@ from app.services.charts import parcelas_mensal
 from app.services.parcelados import (
     FORMAS,
     create_plan,
-    delete_plan,
     generate_installments,
     quitar_parcelamento,
     schedule_summaries,
     update_plan,
 )
-from app.services.cartoes import buscar_por_nome
+from app.services.cartoes import apagar_parcelado, buscar_por_nome
 from app.services.settings import get_setting
 from app.services.tags import validar_categorias_livres
 from app.routers.importacao import MESES
@@ -141,7 +140,11 @@ def delete_installment(plan_id: int, session: Session = Depends(get_session)):
     plan = session.get(InstallmentPlan, plan_id)
     if plan is None:
         raise HTTPException(status_code=404, detail="Parcelamento não encontrado")
-    delete_plan(session, plan)
+    try:
+        apagar_parcelado(session, plan)
+    except ValueError as e:
+        session.rollback()
+        return _erro(str(e))
     session.commit()
     return RedirectResponse("/parcelados", status_code=303)
 
@@ -180,6 +183,7 @@ def editar_parcelado(
     amount: str = Form(...),
     due_day: int = Form(...),
     categorias: str = Form(""),
+    dividido: str = Form(""),
     session: Session = Depends(get_session),
 ):
     plan = session.get(InstallmentPlan, plan_id)
@@ -190,7 +194,20 @@ def editar_parcelado(
         return _erro("Dia do vencimento inválido.", destino)
     try:
         validar_categorias_livres(session, categorias)
-        update_plan(session, plan, description, parse_brl(amount), due_day, categorias)
+        if plan.dividido_cents:
+            from app.models import FaturaCartao
+            from app.services.cartoes import recalcular
+            from app.services.parcelados import editar_divisao
+
+            parte = parse_brl(dividido) if dividido.strip() else plan.dividido_cents
+            faturas = editar_divisao(session, plan, description, parse_brl(amount), parte, due_day, categorias)
+            cartao = session.get(Account, plan.account_id) if plan.account_id else None
+            for fatura_id in faturas:
+                fatura = session.get(FaturaCartao, fatura_id)
+                if fatura is not None and cartao is not None:
+                    recalcular(session, cartao, fatura)
+        else:
+            update_plan(session, plan, description, parse_brl(amount), due_day, categorias)
     except ValueError as e:
         session.rollback()
         return _erro(str(e), destino)

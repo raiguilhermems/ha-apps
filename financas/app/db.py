@@ -34,6 +34,10 @@ NEW_COLUMNS = [
     ("transacao", "reembolso", "BOOLEAN NOT NULL DEFAULT 0"),
     ("transacao", "fatura_id", "INTEGER"),
     ("fatura_cartao", "liquido_cents", "INTEGER NOT NULL DEFAULT 0"),
+    ("installment_plan", "dividido_cents", "INTEGER NOT NULL DEFAULT 0"),
+    ("installment_plan", "dividido_de_id", "INTEGER"),
+    ("installment_plan", "fatura_origem_id", "INTEGER"),
+    ("installment_plan", "desde_fatura", "INTEGER NOT NULL DEFAULT 0"),
 ]
 
 
@@ -74,6 +78,34 @@ def _backfill() -> None:
         conn.execute(text(
             "UPDATE fatura_cartao SET liquido_cents = total_cents - terceiro_cents WHERE liquido_cents = 0"
         ))
+    _backfill_categorias_de_cartao()
+
+
+def _backfill_categorias_de_cartao() -> None:
+    """Cada cartão vira uma categoria com o nome dele, e a despesa de cada fatura entra nela."""
+    from sqlmodel import Session, select
+
+    from app.models import Account, FaturaCartao, Tag, Transaction, TransactionTag
+    from app.services.tags import parse_tags
+
+    with Session(engine) as s:
+        for cartao in s.exec(select(Account).where(Account.type == "cartao")).all():
+            nome = (parse_tags(cartao.name) or [cartao.name.strip().lower()])[0]
+            if s.exec(select(Tag).where(Tag.name == nome)).first() is None:
+                s.add(Tag(name=nome, kind="categoria", excludes_from_total=False))
+        s.flush()
+        for fat in s.exec(select(FaturaCartao)).all():
+            cartao = s.get(Account, fat.account_id)
+            despesa = s.get(Transaction, fat.tx_despesa_id) if fat.tx_despesa_id else None
+            if cartao is None or despesa is None:
+                continue
+            if s.exec(select(TransactionTag).where(TransactionTag.transaction_id == despesa.id)).first():
+                continue
+            nome = (parse_tags(cartao.name) or [cartao.name.strip().lower()])[0]
+            tag = s.exec(select(Tag).where(Tag.name == nome)).first()
+            if tag is not None and tag.kind == "categoria":
+                s.add(TransactionTag(transaction_id=despesa.id, tag_id=tag.id))
+        s.commit()
 
 
 def init_db() -> None:

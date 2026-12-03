@@ -5,11 +5,75 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Editar fatura · FinHome</title>
   {% include "_style.html" %}
+  <style>
+    .wrap.editar { max-width: 1500px; }
+    .editar-tabela { overflow-x: auto; }
+    .editar-tabela table { min-width: 1100px; }
+    .editar input[name^="descricao_"] { min-width: 260px; width: 100%; }
+    .editar input[name^="categorias_"] { width: 9rem; }
+    .editar td.pessoa-col { min-width: 17rem; }
+    .editar td.pessoa-col input[name^="pessoa_"] { width: 100%; }
+    .editar td.centro, .editar th.centro { text-align: center; }
+    .editar label.check { justify-content: center; }
+    .tag { display: inline-block; padding: 2px 9px; border-radius: 999px; border: 1px solid; font-size: .8rem; white-space: nowrap; }
+    .tag-adiantada { color: #58a6ff; border-color: #58a6ff; background: rgba(88,166,255,.14); }
+    .tag-existente { color: #8b949e; border-color: #8b949e; background: rgba(139,148,158,.12); }
+    .tag-paga { color: #a371f7; border-color: #a371f7; background: rgba(163,113,247,.14); }
+    .editar tr.dividida td { background: rgba(88,166,255,.07); }
+    .editar tr.dividida-inicio td { border-top: 2px solid #58a6ff; }
+    .editar tr.dividida:not(.dividida-inicio) td { border-bottom: 2px solid #58a6ff; }
+  </style>
 </head>
 <body>
 {% include "_nav.html" %}
 {% import "_macros.html" as m %}
-<div class="wrap">
+{% macro cabecalho(com_parcela) %}
+<thead>
+  <tr>
+    <th class="desc">Compra</th>
+    <th class="desc">Nome exibido</th>
+    {% if com_parcela %}<th class="centro">Parcela</th>{% endif %}
+    <th>Valor</th>
+    <th class="desc">Categorias</th>
+    <th>Situação</th>
+    <th class="desc">De outra pessoa</th>
+    <th>Remover</th>
+  </tr>
+</thead>
+{% endmacro %}
+{% macro linha(it, com_parcela, situacao, classe) %}
+{% set dis = 'disabled' if paga else '' %}
+<tr class="{{ 'dividida' if it.dividida else '' }} {{ 'dividida-inicio' if it.primeira else '' }}">
+  <td class="desc muted">{% if it.data_compra %}{{ it.data_compra.strftime('%d/%m') }} · {% endif %}{{ it.nome_original }}{% if it.dividida %}<br><small>compra dividida · total {{ it.total_compra | brl }}</small>{% endif %}<input type="hidden" name="ids" value="{{ it.id }}"></td>
+  <td class="desc"><input name="descricao_{{ it.id }}" value="{{ it.descricao }}" required {{ dis }}></td>
+  {% if com_parcela %}<td class="centro">{{ it.parcela }}</td>{% endif %}
+  <td>{{ it.valor_cents | brl }}</td>
+  <td class="desc"><input name="categorias_{{ it.id }}" value="{{ it.categorias }}" placeholder="mercado, lazer" {{ dis }}></td>
+  {% if it.dividida %}
+  <td class="centro"><span class="tag {{ 'tag-paga' if it.pessoa else 'tag-existente' }}">{{ ('parte de ' ~ (it.pessoa | pessoa)) if it.pessoa else 'sua parte' }}</span></td>
+  <td class="desc pessoa-col">
+    <input type="hidden" name="pessoa_{{ it.id }}" value="{{ it.pessoa }}">
+    {% if it.pessoa and com_parcela %}
+    <input name="dividido_{{ it.id }}" value="{{ ('%.2f'|format(it.valor_cents / 100)) | replace('.', ',') }}" placeholder="Valor dele (R$)" {{ dis }}>
+    <small class="muted">Muda a parte dele no parcelado inteiro. A sua é a parcela menos a dele.</small>
+    {% else %}
+    <small class="muted">Parte da compra dividida. Para mudar quem paga, remova a compra e lance de novo pela prévia.</small>
+    {% endif %}
+  </td>
+  {% else %}
+  <td class="centro"><span class="tag {{ classe }}">{{ situacao }}</span></td>
+  <td class="desc pessoa-col">
+    <label class="check"><input type="checkbox" name="terceiro_{{ it.id }}" {% if it.pessoa %}checked{% endif %} {{ dis }}> de outra pessoa</label>
+    <div id="pessoa-{{ it.id }}">
+      <input name="pessoa_{{ it.id }}" value="{{ (it.pessoa | pessoa) if it.pessoa else '' }}" placeholder="Quem paga" list="pessoas" {{ dis }}>
+      {% if com_parcela %}<input name="dividido_{{ it.id }}" value="" placeholder="Valor dele (vazio = parcela inteira)" {{ dis }}>{% endif %}
+    </div>
+  </td>
+  {% endif %}
+  <td class="centro"><label class="check"><input type="checkbox" name="remover_{{ it.id }}" {% if it.remover %}checked{% endif %} {{ dis }}> remover</label></td>
+</tr>
+{% endmacro %}
+<div class="wrap editar">
   {{ m.voltar(base() ~ '/cartoes?mes=' ~ ref) }}
   <h1>Editar compras da fatura</h1>
   <datalist id="pessoas">{% for n in pessoas %}<option value="{{ n }}">{% endfor %}</datalist>
@@ -22,40 +86,55 @@
 
   <form method="post" action="{{ base() }}/cartoes/{{ cartao.id }}/fatura/editar">
     <input type="hidden" name="mes" value="{{ ref }}">
+
     <div class="panel">
       <h3>Valores da fatura</h3>
       <div class="grid" style="--cols: 3">
         <label>Total da fatura (R$)<input name="total" value="{{ ('%.2f'|format(fatura.total_cents / 100)) | replace('.', ',') }}" placeholder="1.234,56" required {% if paga %}disabled{% endif %}></label>
-        <label>Pago por terceiro, à mão (R$)<input name="terceiro" value="{{ ('%.2f'|format(fatura.terceiro_cents / 100)) | replace('.', ',') if fatura.terceiro_cents else '' }}" placeholder="0,00" {% if paga %}disabled{% endif %}></label>
-        <label>Quem pagou (à mão)<input name="pessoa" value="{{ (fatura.pessoa | pessoa) if fatura.pessoa else '' }}" placeholder="Ana" {% if paga %}disabled{% endif %}></label>
+        <label>Pago por terceiro, à mão (R$)<input name="terceiro" value="{{ ('%.2f'|format(manual.cents / 100)) | replace('.', ',') if manual.cents else '' }}" placeholder="0,00" {% if paga %}disabled{% endif %}></label>
+        <label>Quem pagou (à mão)<input name="pessoa" value="{{ (manual.pessoa | pessoa) if manual.pessoa else '' }}" placeholder="Ana" {% if paga %}disabled{% endif %}></label>
       </div>
       <p class="muted">O valor à mão é somado às compras importadas, abaixo.</p>
     </div>
 
-    <div class="panel">
+    <h2>Parcelados</h2>
+    <div class="panel editar-tabela">
       <table>
-        <thead>
-          <tr><th class="desc">Compra</th><th>Tipo</th><th class="desc">Terceiro</th><th class="desc">Categorias</th><th>Valor</th><th>Remover</th></tr>
-        </thead>
+        {{ cabecalho(true) }}
         <tbody>
-        {% for it in itens %}
-          {% set dis = 'disabled' if paga else '' %}
-          <tr>
-            <td class="desc"><input type="hidden" name="ids" value="{{ it.id }}"><input name="descricao_{{ it.id }}" value="{{ it.descricao }}" required {{ dis }}></td>
-            <td>{{ 'parcelada' if it.kind == 'parcelado' else ('importada' if it.kind == 'vencimento' else 'manual') }}</td>
-            <td class="desc"><input name="pessoa_{{ it.id }}" value="{{ (it.pessoa | pessoa) if it.pessoa else '' }}" list="pessoas" placeholder="Nome do terceiro" {{ dis }}></td>
-            <td class="desc"><input name="categorias_{{ it.id }}" value="{{ it.categorias }}" placeholder="mercado, lazer" {{ dis }}></td>
-            <td>{{ it.valor_cents | brl }}</td>
-            <td>{% if it.kind != 'parcelado' %}<label class="check"><input type="checkbox" name="remover_{{ it.id }}" {{ dis }}> remover</label>{% endif %}</td>
-          </tr>
-        {% else %}
-          <tr><td colspan="6" class="muted">Esta fatura não tem compras registradas. Você pode preencher o total acima e gravar.</td></tr>
+        {% for it in grupos.parcelados %}{{ linha(it, true, 'parcelada', 'tag-existente') }}
+        {% else %}<tr><td colspan="8" class="muted">Nenhuma parcela normal nesta fatura.</td></tr>
         {% endfor %}
         </tbody>
       </table>
     </div>
 
-    <p class="muted">Em Terceiro, escreva o nome de quem vai devolver; deixe em branco se a compra for sua. Aqui você também muda o nome, as categorias ou remove a compra, e ajusta o total e o valor pago por terceiro. O valor de cada compra vem do CSV e não muda aqui. Compras parceladas mudam também no plano, em Parcelados. Ao gravar, o Início é recalculado.</p>
+    <h2>Adiantadas</h2>
+    <div class="panel editar-tabela">
+      <table>
+        {{ cabecalho(true) }}
+        <tbody>
+        {% for it in grupos.adiantadas %}{{ linha(it, true, 'adiantada', 'tag-adiantada') }}
+        {% else %}<tr><td colspan="8" class="muted">Nenhuma parcela adiantada nesta fatura.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Compras à vista (vencimento)</h2>
+    <div class="panel editar-tabela">
+      <table>
+        {{ cabecalho(false) }}
+        <tbody>
+        {% for it in grupos.avista %}{{ linha(it, false, 'à mão' if it.kind == 'manual' else 'vencimento', 'tag-paga' if it.kind == 'manual' else 'tag-existente') }}
+        {% else %}<tr><td colspan="7" class="muted">Nenhuma compra à vista nesta fatura.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <p class="muted">Marque "de outra pessoa" e escreva quem vai devolver; desmarque para a compra ser sua. Você também muda o nome, as categorias ou remove a compra. Remover uma compra parcelada apaga o parcelado inteiro, como em Parcelados; as parcelas já pagas ficam no histórico. O valor de cada compra vem do CSV e não muda aqui. Ao gravar, o Início é recalculado.</p>
+    <p class="muted">Compra dividida com terceiro aparece em duas linhas destacadas: "sua parte" e "parte de quem paga", que somam o total da compra. As duas são uma compra só: remover uma remove as duas.</p>
 
     <div class="barra-final">
       <a class="btn" href="{{ base() }}/cartoes?mes={{ ref }}">Cancelar</a>
@@ -63,5 +142,18 @@
     </div>
   </form>
 </div>
+<script>
+document.querySelectorAll('input[name^="terceiro_"]').forEach(function (cb) {
+  var campo = document.getElementById('pessoa-' + cb.name.slice('terceiro_'.length));
+  if (!campo) return;
+  var nome = campo.querySelector('input');
+  function atualiza() {
+    campo.style.display = cb.checked ? '' : 'none';
+    if (!cb.checked) campo.querySelectorAll('input').forEach(function (i) { if (i.type !== 'checkbox') i.value = ''; });
+  }
+  cb.addEventListener('change', atualiza);
+  atualiza();
+});
+</script>
 </body>
 </html>

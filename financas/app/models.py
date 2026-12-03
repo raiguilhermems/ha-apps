@@ -57,6 +57,12 @@ class InstallmentPlan(SQLModel, table=True):
     pessoa: str = ""  # quem vai pagar; só para receber
     parcela_inicial: int = 1  # receber: parcelas antes desta são tratadas como já recebidas
     cartao_origem_id: Optional[int] = Field(default=None, foreign_key="account.id")  # cartão da compra (receber)
+    # Compra sua com parte paga por terceiro: valor fixo por parcela que ele devolve (o plano segue seu)
+    dividido_cents: int = 0
+    # Plano a receber que cobra essa parte de terceiro (aponta para o plano seu)
+    dividido_de_id: Optional[int] = Field(default=None, foreign_key="installment_plan.id")
+    fatura_origem_id: Optional[int] = Field(default=None, foreign_key="fatura_cartao.id")  # fatura que o criou
+    desde_fatura: bool = False  # a receber vindo de fatura: as parcelas começam no mês da fatura
 
 
 class Transaction(SQLModel, table=True):
@@ -117,6 +123,22 @@ class FaturaItem(SQLModel, table=True):
     plan_id: Optional[int] = Field(default=None, foreign_key="installment_plan.id")
     data_compra: Optional[date] = None
     nome_original: str = ""  # título como veio no CSV (reconhece duplicidades)
+
+
+class DescontoAntecipacao(SQLModel, table=True):
+    """Desconto que o banco deu ao quitar parcelas antes do vencimento, por plano e mês da fatura.
+
+    O CSV traz a soma por estabelecimento; por isso o valor fica no plano, e não por parcela.
+    Uma linha por plano e fatura: reimportar a mesma fatura atualiza o valor, sem duplicar.
+    """
+
+    __tablename__ = "desconto_antecipacao"
+    __table_args__ = (UniqueConstraint("plan_id", "referencia"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    plan_id: int = Field(foreign_key="installment_plan.id")
+    referencia: str  # AAAA-MM, mês da fatura em que o desconto apareceu
+    valor_cents: int
 
 
 class TransactionTag(SQLModel, table=True):

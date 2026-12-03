@@ -17,11 +17,11 @@
   {% if ok == 'salva' %}{{ m.sucesso('Categoria atualizada.') }}{% endif %}
   {% if ok == 'excluida' %}{{ m.sucesso('Categoria excluída. Ela saiu de todos os lançamentos.') }}{% endif %}
 
-  <p class="aviso">Use categorias para agrupar lançamentos, como mercado, luz ou lazer. Marque "Não soma no total" para que os lançamentos da categoria saiam do total do mês, como ocorre com terceiros. Pessoas são criadas automaticamente nas compras a receber e reúnem tudo que cada uma deve.</p>
+  <p class="aviso">Use categorias para agrupar lançamentos, como mercado, luz ou lazer. Pessoas são criadas automaticamente nas compras a receber e reúnem tudo que cada uma deve.</p>
 
   <h2>Nova categoria</h2>
   <div class="panel">
-    <form class="grid" style="--cols: 5" method="post" action="{{ base() }}/categorias">
+    <form class="grid" style="--cols: 4" method="post" action="{{ base() }}/categorias">
       <label class="span2">Nome<input name="name" placeholder="ex.: mercado" required></label>
       <label>Tipo
         <select name="tipo">
@@ -29,14 +29,14 @@
           <option value="pessoa">Pessoa</option>
         </select>
       </label>
-      <label class="check"><input type="checkbox" name="excludes"> Não soma no total</label>
       <button type="submit" class="primary">Adicionar</button>
     </form>
   </div>
 
-  <h2>Pessoas</h2>
+  <details class="panel" style="margin-top: 16px;">
+    <summary><strong>Pessoas</strong> <span class="muted">({{ pessoas | length }})</span></summary>
   {% if pessoas %}
-  <div class="panel">
+  <div>
     <table>
       <thead><tr><th class="desc">Nome</th><th class="col-estreita">Ações</th></tr></thead>
       <tbody>
@@ -60,10 +60,12 @@
   {% else %}
   <p class="muted">Nenhuma pessoa cadastrada. Elas aparecem aqui ao cadastrar uma compra de terceiros.</p>
   {% endif %}
+  </details>
 
-  <h2>Recorrentes</h2>
+  <details class="panel" style="margin-top: 16px;">
+    <summary><strong>Recorrentes</strong> <span class="muted">({{ recorrentes | length }})</span></summary>
   {% if recorrentes %}
-  <div class="panel">
+  <div>
     <table>
       <thead><tr><th class="desc">Nome</th><th class="col-estreita">Ações</th></tr></thead>
       <tbody>
@@ -84,17 +86,47 @@
   {% else %}
   <p class="muted">Nenhuma recorrência com categoria ainda.</p>
   {% endif %}
+  </details>
 
-  <h2>Categorias cadastradas</h2>
-  {% if categorias %}
-  <div class="panel">
+  <details class="panel" style="margin-top: 16px;">
+    <summary><strong>Cartões</strong> <span class="muted">({{ cartoes | length }})</span></summary>
+  {% if cartoes %}
+  <div>
     <table>
-      <thead><tr><th class="desc">Nome</th><th class="col-estreita">Regra</th><th class="col-estreita">Ações</th></tr></thead>
+      <thead><tr><th class="desc">Nome</th><th class="col-estreita">Ações</th></tr></thead>
+      <tbody>
+      {% for t in cartoes %}
+      <tr>
+        <td class="desc">{{ nomes_cartao.get(t.id, t.name) }}</td>
+        <td class="col-estreita">
+          <div class="acoes">
+            <a class="btn icon" href="{{ base() }}/categorias/{{ t.id }}" title="Ver lançamentos" aria-label="Ver lançamentos">{{ m.icone('ver') }}</a>
+            <a class="btn icon" href="{{ base() }}/categorias/{{ t.id }}/editar" title="Editar" aria-label="Editar">{{ m.icone('editar') }}</a>
+            <form class="inline" method="post" action="{{ base() }}/categorias/{{ t.id }}/excluir" onsubmit="return confirm('Excluir esta categoria? O cartão continua cadastrado. Ela será removida de todos os lançamentos.')">
+              <button type="submit" class="icon danger" title="Excluir" aria-label="Excluir">{{ m.icone('excluir') }}</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">Nenhum cartão com categoria ainda. Cadastre o cartão em Cartões.</p>
+  {% endif %}
+  </details>
+
+  <details class="panel" style="margin-top: 16px;">
+    <summary><strong>Categorias cadastradas</strong> <span class="muted">({{ categorias | length }})</span></summary>
+  {% if categorias %}
+  <div>
+    <table>
+      <thead><tr><th class="desc">Nome</th><th class="col-estreita">Ações</th></tr></thead>
       <tbody>
       {% for t in categorias %}
       <tr>
         <td class="desc">{{ t.name | lower }}</td>
-        <td class="col-estreita">{% if t.excludes_from_total %}<span class="pill">não soma</span>{% else %}<span class="pill ok">soma</span>{% endif %}</td>
         <td class="col-estreita">
           <div class="acoes">
             <a class="btn icon" href="{{ base() }}/categorias/{{ t.id }}" title="Ver lançamentos" aria-label="Ver lançamentos">{{ m.icone('ver') }}</a>
@@ -112,6 +144,7 @@
   {% else %}
   <p class="muted">Nenhuma categoria cadastrada ainda.</p>
   {% endif %}
+  </details>
 </div>
 </body>
 </html>

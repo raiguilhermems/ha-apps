@@ -22,7 +22,13 @@ function graficoReceitasDespesas(el, G) {
           backgroundColor: G.futuro.map(f => f ? '#f8717166' : '#f87171'),
           borderColor: G.atual.map(a => a ? '#e6e9ef' : 'transparent'),
           borderWidth: G.atual.map(a => a ? 2 : 0)
-        }
+        },
+        ...(G.a_receber && G.a_receber.some(v => v > 0) ? [{
+          label: 'A receber', data: G.a_receber,
+          backgroundColor: G.futuro.map(f => f ? '#fb923c66' : '#fb923c'),
+          borderColor: G.atual.map(a => a ? '#e6e9ef' : 'transparent'),
+          borderWidth: G.atual.map(a => a ? 2 : 0)
+        }] : [])
       ]
     },
     options: {

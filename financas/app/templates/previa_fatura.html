@@ -5,115 +5,191 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Prévia da importação · FinHome</title>
   {% include "_style.html" %}
+  <style>
+    .wrap.previa { max-width: 1500px; }
+    .previa-tabela { overflow-x: auto; }
+    .previa-tabela table { min-width: 1150px; }
+    .previa input[name^="nome_"] { min-width: 280px; width: 100%; }
+    .previa .grupo-head td { background: rgba(255,255,255,.04); }
+    .previa td.status small.ok { display: inline-block; margin-top: 2px; white-space: nowrap; }
+    .tag { display: inline-block; padding: 2px 9px; border-radius: 999px; border: 1px solid; font-size: .8rem; white-space: nowrap; }
+    .tag-nova { color: #3fb950; border-color: #3fb950; background: rgba(63,185,80,.12); }
+    .tag-adiantada { color: #58a6ff; border-color: #58a6ff; background: rgba(88,166,255,.14); }
+    .tag-nova-adiantada { color: #39c5cf; border-color: #39c5cf; background: rgba(57,197,207,.14); }
+    .previa input[name^="categorias_"] { width: 9rem; }
+    .previa td.status { min-width: 12rem; }
+    .previa td.pessoa-col { min-width: 17rem; }
+    .previa td.pessoa-col input[name^="pessoa_"] { width: 100%; }
+    .tag-existente { color: #8b949e; border-color: #8b949e; background: rgba(139,148,158,.12); }
+    .tag-paga { color: #a371f7; border-color: #a371f7; background: rgba(163,113,247,.14); }
+    .tag-registrada { color: #d29922; border-color: #d29922; background: rgba(210,153,34,.14); }
+    .tag-ignorada { color: #f85149; border-color: #f85149; background: rgba(248,81,73,.12); }
+    .legenda { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 0; }
+    .previa td.status label.check { justify-content: center; width: 100%; }
+    .tag-alerta { color: #d29922; border-color: #d29922; background: rgba(210,153,34,.14); }
+  </style>
 </head>
 <body>
 {% include "_nav.html" %}
 {% import "_macros.html" as m %}
-<div class="wrap">
-  {{ m.voltar(base() ~ '/parcelados/importar') }}
+{% macro linha_parcelado(r) %}
+<tr>
+  <td>
+    <input type="checkbox" name="incluir_{{ r.i }}" {% if r.incluir %}checked{% endif %}>
+    <input type="hidden" name="indices" value="{{ r.i }}">
+    <input type="hidden" name="tipo_{{ r.i }}" value="parcelado">
+    <input type="hidden" name="data_{{ r.i }}" value="{{ r.linha.data.isoformat() }}">
+    <input type="hidden" name="original_{{ r.i }}" value="{{ r.linha.nome_original }}">
+    <input type="hidden" name="total_{{ r.i }}" value="{{ r.linha.total }}">
+    <input type="hidden" name="n_{{ r.i }}" value="{{ r.linha.parcela }}">
+    <input type="hidden" name="valor_{{ r.i }}" value="{{ r.linha.valor_cents }}">
+    <input type="hidden" name="status_{{ r.i }}" value="{{ r.status }}">
+    <input type="hidden" name="plano_{{ r.i }}" value="{{ r.plano_id or '' }}">
+    <input type="hidden" name="grupo_{{ r.i }}" value="{{ r.grupo or '' }}">
+    <input type="hidden" name="desconto_{{ r.i }}" value="{{ r.desconto_cents or 0 }}">
+  </td>
+  <td class="desc muted">{{ r.linha.data.strftime('%d/%m') }} · {{ r.linha.nome_original }}</td>
+  <td><input name="nome_{{ r.i }}" value="{{ r.nome }}"></td>
+  <td>{{ r.linha.parcela }}/{{ r.linha.total }}</td>
+  <td>{{ r.linha.valor_cents | brl }}</td>
+  <td class="desc"><input name="categorias_{{ r.i }}" value="{{ r.categorias or '' }}" placeholder="mercado, lazer"></td>
+  <td class="status">
+    {% if r.status == 'nova' %}<span class="tag tag-nova">nova</span>
+    {% elif r.status == 'adiantada' %}<span class="tag tag-adiantada">adiantada</span><br><small class="muted">Será marcada como paga.</small>
+    {% elif r.status == 'nova_adiantada' %}<span class="tag tag-nova-adiantada">nova adiantada</span><br><small class="muted">Compra nova: será criada e marcada como paga.</small>
+    {% elif r.status == 'paga' %}<span class="tag tag-paga">paga</span>
+    {% elif r.status == 'existente' %}
+      <span class="tag tag-existente">cadastrada</span>
+    {% else %}<span class="tag tag-ignorada">ignorada</span>{% endif %}{% if r.possivel_estorno %}<br><a href="#estornos" class="tag tag-alerta">possível estorno</a>{% endif %}
+    {% if r.mostra_desconto %} <small class="ok">Desconto: {{ r.desconto_cents | brl }}</small>{% endif %}
+  </td>
+  <td class="desc pessoa-col">
+    <label class="check"><input type="checkbox" name="terceiro_{{ r.i }}" {% if r.terceiro %}checked{% endif %}> de outra pessoa</label>
+    <div id="pessoa-{{ r.i }}" class="campo-pessoa">
+      <input name="pessoa_{{ r.i }}" value="{{ r.pessoa }}" placeholder="Quem paga" list="pessoas">
+      <input name="dividido_{{ r.i }}" value="{{ r.dividido_txt or '' }}" placeholder="Valor por parcela (vazio = parcela inteira)">
+      {% if r.status == 'existente' %}<small class="muted">Converte o parcelado de cartão em a receber.</small>
+      {% elif r.status == 'ignorada' %}<small class="muted">Cadastra como a receber.</small>{% endif %}
+    </div>
+  </td>
+</tr>
+{% endmacro %}
+{% macro cabecalho_parcelado() %}
+<thead>
+  <tr><th>Incluir</th><th class="desc">Compra</th><th>Nome exibido</th><th>Parcela</th><th>Valor</th><th class="desc">Categorias</th><th>Situação</th><th class="desc">De outra pessoa</th></tr>
+</thead>
+{% endmacro %}
+<div class="wrap previa">
+  {{ m.voltar(base() ~ '/cartoes/importar') }}
+  {% if erro %}{{ m.erro(erro) }}{% endif %}
   <h1>Prévia da importação</h1>
   <datalist id="pessoas">{% for n in pessoas or [] %}<option value="{{ n }}">{% endfor %}</datalist>
   <p class="muted">Cartão: <strong>{{ cartao }}</strong> · Vencimento: <strong>{{ vencimento.strftime('%d/%m/%Y') }}</strong></p>
 
   <div class="panel">
-    <p>Total da fatura (digitado): <strong>{{ total_cents | brl }}</strong> · soma das linhas do CSV: <strong>{{ soma_csv | brl }}</strong></p>
+    <p>Total da fatura (digitado): <strong>{{ total_cents | brl }}</strong> · soma das linhas do CSV: <strong>{{ soma_csv | brl }}</strong>{% if soma_descontos %} · descontos por antecipação: <strong class="ok">{{ soma_descontos | brl }}</strong>{% endif %}{% if soma_estornos %} · estornos: <strong>{{ soma_estornos | brl }}</strong>{% endif %}</p>
     {% if diferenca %}
       <p class="aviso">A soma do CSV difere do total digitado em {{ diferenca | abs | brl }}. É só um aviso: vale o total que você digitou. A diferença costuma ser um pagamento, um estorno ou uma compra fora do arquivo.</p>
     {% endif %}
-    <p class="muted">Marque o que quer gravar. Linhas já lançadas ou ignorada antes vêm desmarcadas. Compras de terceiro são descontadas da sua despesa da fatura e geram reembolso.</p>
+    <div class="legenda">
+      <span class="tag tag-nova">nova</span>
+      <span class="tag tag-adiantada">adiantada</span>
+      <span class="tag tag-nova-adiantada">nova adiantada</span>
+      <span class="tag tag-existente">cadastrada</span>
+      <span class="tag tag-paga">paga</span>
+      <span class="tag tag-registrada">lançada</span>
+      <span class="tag tag-ignorada">ignorada</span>
+      <span class="tag tag-alerta">possível estorno</span>
+    </div>
+    <p class="muted">Marque o que quer gravar. Linhas lançadas ou ignoradas vêm desmarcadas. Parcelas adiantadas são marcadas como pagas ao gravar, e o desconto fica registrado no plano. Compras de terceiro saem da sua despesa da fatura e geram reembolso.</p>
   </div>
 
-  <form method="post" action="{{ base() }}/parcelados/importar/confirmar">
+  <form method="post" action="{{ base() }}/cartoes/importar/confirmar">
     <input type="hidden" name="cartao" value="{{ cartao }}">
+    <textarea name="csv_texto" hidden>{{ csv_texto }}</textarea>
     <input type="hidden" name="vencimento" value="{{ vencimento.isoformat() }}">
     <input type="hidden" name="total_fatura" value="{{ total_cents }}">
+    <input type="hidden" name="terceiro_manual" value="{{ terceiro_manual or '' }}">
+    <input type="hidden" name="pessoa_manual" value="{{ pessoa_manual or '' }}">
     {% if dia_novo %}<input type="hidden" name="dia_novo" value="{{ dia_novo }}">{% endif %}
+    {% if fechamento_novo %}<input type="hidden" name="fechamento_novo" value="{{ fechamento_novo }}">{% endif %}
 
     <h2>Parcelados</h2>
-    <div class="panel">
+    <div class="panel previa-tabela">
       <table>
-        <thead>
-          <tr><th>Incluir</th><th class="desc">Compra</th><th class="desc">Nome exibido</th><th>Parcela</th><th>Valor</th><th class="desc">Categorias</th><th>Situação</th><th class="desc">De outra pessoa</th></tr>
-        </thead>
+        {{ cabecalho_parcelado() }}
         <tbody>
-        {% set parcelados = previa | selectattr('linha.parcelado') | list %}
-        {% for r in parcelados %}
-        {% set i = r.i %}
-        <tr>
-          <td>
-            <input type="checkbox" name="incluir_{{ i }}" {% if r.incluir %}checked{% endif %}>
-            <input type="hidden" name="indices" value="{{ i }}">
-            <input type="hidden" name="tipo_{{ i }}" value="parcelado">
-            <input type="hidden" name="data_{{ i }}" value="{{ r.linha.data.isoformat() }}">
-            <input type="hidden" name="original_{{ i }}" value="{{ r.linha.nome_original }}">
-            <input type="hidden" name="total_{{ i }}" value="{{ r.linha.total }}">
-            <input type="hidden" name="n_{{ i }}" value="{{ r.linha.parcela }}">
-            <input type="hidden" name="valor_{{ i }}" value="{{ r.linha.valor_cents }}">
-            <input type="hidden" name="status_{{ i }}" value="{{ r.status }}">
-            <input type="hidden" name="plano_{{ i }}" value="{{ r.plano_id or '' }}">
-          </td>
-          <td class="desc muted">{{ r.linha.data.strftime('%d/%m') }} · {{ r.linha.nome_original }}</td>
-          <td class="desc"><input name="nome_{{ i }}" value="{{ r.nome }}"></td>
-          <td>{{ r.linha.parcela }}/{{ r.linha.total }}</td>
-          <td>{{ r.linha.valor_cents | brl }}</td>
-          <td class="desc"><input name="categorias_{{ i }}" placeholder="mercado, lazer"></td>
-          <td class="status">
-            {% if r.status == 'nova' %}<span class="pill ok">nova</span>
-            {% elif r.status == 'existente' %}
-              <span class="pill">já cadastrada</span><br>
-              <label class="check"><input type="checkbox" name="atualizar_{{ i }}"> atualizar</label>
-            {% else %}<span class="pill bad">ignorada antes</span>{% endif %}
-          </td>
-          <td class="desc">
-            <label class="check"><input type="checkbox" name="terceiro_{{ i }}" {% if r.terceiro %}checked{% endif %}> de outra pessoa</label>
-            <div id="pessoa-{{ i }}" class="campo-pessoa">
-              <input name="pessoa_{{ i }}" value="{{ r.pessoa }}" placeholder="Quem paga" list="pessoas">
-              {% if r.status == 'existente' %}<small class="muted">Converte o parcelado de cartão em a receber.</small>
-              {% elif r.status == 'ignorada' %}<small class="muted">Cadastra como a receber.</small>{% endif %}
-            </div>
-          </td>
-        </tr>
+        {% for r in secoes.normais %}{{ linha_parcelado(r) }}
         {% else %}
-        <tr><td colspan="8" class="muted">Nenhum parcelado neste arquivo.</td></tr>
+        <tr><td colspan="8" class="muted">Nenhuma parcela normal neste arquivo.</td></tr>
         {% endfor %}
         </tbody>
       </table>
     </div>
 
-    <h2>Compras à vista (vencimento)</h2>
+    <h2>Adiantadas</h2>
     <div class="panel">
+      {% for a in avisos or [] %}<p class="aviso">{{ a }}</p>{% endfor %}
+      {% if secoes.adiantadas %}
+        <p class="muted">Descontos por compra:</p>
+        <ul>
+          {% for g in secoes.adiantadas %}
+          <li>{{ g.nome }}: {% if g.desconto_cents %}<strong class="ok">{{ g.desconto_cents | brl }}</strong>{% else %}<span class="muted">sem desconto vinculado</span>{% endif %} · {{ g.linhas | length }} parcela(s) adiantada(s)</li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="muted">Nenhuma parcela adiantada neste arquivo.</p>
+      {% endif %}
+    </div>
+    {% if secoes.adiantadas %}
+    <div class="panel previa-tabela">
+      <table>
+        {{ cabecalho_parcelado() }}
+        <tbody>
+        {% for g in secoes.adiantadas %}
+          <tr class="grupo-head">
+            <td colspan="8"><strong>{{ g.nome }}</strong> · compra de {{ g.total }} parcelas{% if g.desconto_cents %} · desconto por antecipação <strong class="ok">{{ g.desconto_cents | brl }}</strong>{% else %} · sem desconto vinculado{% endif %}</td>
+          </tr>
+          {% for r in g.linhas %}{{ linha_parcelado(r) }}{% endfor %}
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    <h2>Compras à vista (vencimento)</h2>
+    <div class="panel previa-tabela">
       <table>
         <thead>
-          <tr><th>Incluir</th><th class="desc">Compra</th><th class="desc">Nome exibido</th><th>Valor</th><th class="desc">Categorias (só registro)</th><th>Situação</th><th class="desc">De outra pessoa</th></tr>
+          <tr><th>Incluir</th><th class="desc">Compra</th><th>Nome exibido</th><th>Valor</th><th class="desc">Categorias (só registro)</th><th>Situação</th><th class="desc">De outra pessoa</th></tr>
         </thead>
         <tbody>
-        {% set avulsas = previa | rejectattr('linha.parcelado') | list %}
-        {% for r in avulsas %}
-        {% set i = r.i %}
+        {% for r in secoes.avista %}
         <tr>
           <td>
-            <input type="checkbox" name="incluir_{{ i }}" {% if r.incluir %}checked{% endif %}>
-            <input type="hidden" name="indices" value="{{ i }}">
-            <input type="hidden" name="tipo_{{ i }}" value="vencimento">
-            <input type="hidden" name="data_{{ i }}" value="{{ r.linha.data.isoformat() }}">
-            <input type="hidden" name="original_{{ i }}" value="{{ r.linha.nome_original }}">
-            <input type="hidden" name="valor_{{ i }}" value="{{ r.linha.valor_cents }}">
-            <input type="hidden" name="status_{{ i }}" value="{{ r.status }}">
-            <input type="hidden" name="plano_{{ i }}" value="">
+            <input type="checkbox" name="incluir_{{ r.i }}" {% if r.incluir %}checked{% endif %}>
+            <input type="hidden" name="indices" value="{{ r.i }}">
+            <input type="hidden" name="tipo_{{ r.i }}" value="vencimento">
+            <input type="hidden" name="data_{{ r.i }}" value="{{ r.linha.data.isoformat() }}">
+            <input type="hidden" name="original_{{ r.i }}" value="{{ r.linha.nome_original }}">
+            <input type="hidden" name="valor_{{ r.i }}" value="{{ r.linha.valor_cents }}">
+            <input type="hidden" name="status_{{ r.i }}" value="{{ r.status }}">
+            <input type="hidden" name="plano_{{ r.i }}" value="">
           </td>
           <td class="desc muted">{{ r.linha.data.strftime('%d/%m') }} · {{ r.linha.nome_original }}</td>
-          <td class="desc"><input name="nome_{{ i }}" value="{{ r.nome }}"></td>
+          <td><input name="nome_{{ r.i }}" value="{{ r.nome }}"></td>
           <td>{{ r.linha.valor_cents | brl }}</td>
-          <td class="desc"><input name="categorias_{{ i }}" placeholder="mercado, lazer"></td>
+          <td class="desc"><input name="categorias_{{ r.i }}" value="{{ r.categorias or '' }}" placeholder="mercado, lazer"></td>
           <td class="status">
-            {% if r.status == 'nova' %}<span class="pill ok">nova</span>
-            {% elif r.status == 'registrada' %}<span class="pill">já lançada</span>
-            {% else %}<span class="pill bad">ignorada antes</span>{% endif %}
+            {% if r.status == 'nova' %}<span class="tag tag-nova">nova</span>
+            {% elif r.status == 'registrada' %}<span class="tag tag-registrada">lançada</span>
+            {% else %}<span class="tag tag-ignorada">ignorada</span>{% endif %}{% if r.possivel_estorno %}<br><a href="#estornos" class="tag tag-alerta">possível estorno</a>{% endif %}
           </td>
           <td class="desc">
-            <label class="check"><input type="checkbox" name="terceiro_{{ i }}" {% if r.terceiro %}checked{% endif %}> de outra pessoa</label>
-            <div id="pessoa-{{ i }}" class="campo-pessoa">
-              <input name="pessoa_{{ i }}" value="{{ r.pessoa }}" placeholder="Quem paga" list="pessoas">
+            <label class="check"><input type="checkbox" name="terceiro_{{ r.i }}" {% if r.terceiro %}checked{% endif %}> de outra pessoa</label>
+            <div id="pessoa-{{ r.i }}" class="campo-pessoa">
+              <input name="pessoa_{{ r.i }}" value="{{ r.pessoa }}" placeholder="Quem paga" list="pessoas">
+              <input name="dividido_{{ r.i }}" value="{{ r.dividido_txt or '' }}" placeholder="Valor dele (vazio = compra inteira)">
               <small class="muted">Gera um reembolso no vencimento da fatura.</small>
             </div>
           </td>
@@ -125,12 +201,33 @@
       </table>
     </div>
 
+    {% if estornos %}
+    <h2 id="estornos">Estornos (para conhecimento)</h2>
+    <div class="panel previa-tabela">
+      <p class="muted">Estornos não entram na importação. Se a compra estornada também está na prévia, desmarque-a na seção certa para não cadastrar.</p>
+      <table>
+        <thead><tr><th>Data</th><th class="desc">Estorno</th><th>Compra estornada</th><th>Valor</th></tr></thead>
+        <tbody>
+        {% for e in estornos %}
+        <tr>
+          <td>{{ e.data.strftime('%d/%m') }}</td>
+          <td class="desc">{{ e.nome_original }}</td>
+          <td>{% if e.compra_na_previa %}<span class="tag tag-existente">na prévia</span>{% else %}<span class="muted">não está na prévia</span>{% endif %}</td>
+          <td>{{ e.valor_cents | brl }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
     <div class="barra-final"><button type="submit" class="primary">Gravar importação</button></div>
   </form>
 </div>
 <script>
 document.querySelectorAll('input[name^="terceiro_"]').forEach(function (cb) {
   var campo = document.getElementById('pessoa-' + cb.name.slice('terceiro_'.length));
+  if (!campo) return;
   function atualiza() { campo.style.display = cb.checked ? '' : 'none'; }
   cb.addEventListener('change', atualiza);
   atualiza();

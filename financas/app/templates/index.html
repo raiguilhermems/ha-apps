@@ -18,10 +18,10 @@
   <section class="cards">
     <div class="card"><small>Receitas</small><div class="val">{{ s.receitas_total | brl }}</div></div>
     <div class="card"><small>A receber (terceiros)</small><div class="val reembolso">{{ reembolsos_total | brl }}</div></div>
-    <div class="card"><small>Despesas</small><div class="val">{{ s.despesas_total | brl }}</div></div>
-    <div class="card"><small>Saldo</small><div class="val {{ 'ok' if s.saldo >= 0 else 'bad' }}">{{ s.saldo | brl }}</div></div>
-    <div class="card"><small>Já pago</small><div class="val ok">{{ s.pago | brl }}</div></div>
+    <div class="card"><small>Despesas</small><div class="val bad">{{ s.despesas_total | brl }}</div></div>
+    <div class="card"><small>Já pago</small><div class="val">{{ s.pago | brl }}</div></div>
     <div class="card"><small>A pagar</small><div class="val">{{ s.a_pagar | brl }}</div></div>
+    <div class="card destaque"><small>Saldo</small><div class="val {{ 'ok' if s.saldo >= 0 else 'bad' }}">{{ s.saldo | brl }}</div></div>
   </section>
 
   {% if atrasados %}
@@ -58,18 +58,8 @@
     </form>
   </div>
 
-  <h2>Lançamentos do mês</h2>
-  <div class="panel">
-    <table>
-      <thead><tr><th>Vencimento</th><th class="desc">Descrição</th><th>Categorias</th><th>Valor</th><th>Status</th><th>Ações</th></tr></thead>
-      <tbody>
-      {% for t in txs %}
-      {% set grupo = 'reembolso' if t.reembolso else t.kind %}
-      {% if loop.changed(grupo) and grupo in ['receita', 'reembolso', 'despesa'] %}
-      <tr class="grupo{{ ' grupo-reembolso' if grupo == 'reembolso' }}">
-        <td colspan="6">{% if grupo == 'receita' %}Receitas · {{ s.receitas_total | brl }}{% elif grupo == 'reembolso' %}A receber de terceiros · {{ reembolsos_total | brl }}{% else %}Despesas · {{ s.despesas_total | brl }}{% endif %}</td>
-      </tr>
-      {% endif %}
+{% macro linha_lanc(t) %}
+{% set grupo = 'reembolso' if t.reembolso else t.kind %}
       {% set atrasada = t.kind == 'despesa' and t.status == 'pendente' and t.due_date < today %}
       <tr{% if grupo in ['receita', 'reembolso', 'despesa'] %} class="linha-{{ grupo }}"{% endif %}>
         <td>{{ t.due_date.strftime('%d/%m') }}</td>
@@ -77,9 +67,10 @@
           {{ t.description }}
           {% if t.recurring_rule_id %}<span class="muted" title="Recorrente">↻</span>{% endif %}
           {% if t.id in fatura_map %}<a class="pill {{ 'reembolso' if t.reembolso }}" href="{{ base() }}/cartoes?mes={{ ref }}" title="{{ 'Reembolso: a receber de terceiro, não conta como receita' if t.reembolso else 'Fatura do cartão' }}">{{ fatura_map[t.id] }}</a>{% endif %}
+          {% if t.reembolso and t.installment_plan_id %}<a class="pill" href="{{ base() }}/parcelados#plano-{{ t.installment_plan_id }}" title="Ver o parcelado desta parcela">parcelado</a>{% endif %}
         </td>
         <td>
-          {% for tg in tag_map.get(t.id, []) %}{{ m.cat_pill(tg.id, tg.name, tg.kind) }} {% endfor %}
+          {% for tg in tag_map.get(t.id, []) %}{{ m.cat_pill(tg.id, nomes_cartao.get(tg.id, tg.name), 'cartao' if tg.id in nomes_cartao else tg.kind) }} {% endfor %}
         </td>
         <td>{{ t.amount_cents | brl }}</td>
         <td class="status">
@@ -108,12 +99,36 @@
           </div>
         </td>
       </tr>
-      {% else %}
-      <tr><td colspan="6" class="muted">Nenhum lançamento neste mês.</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
+{% endmacro %}
+{% macro tabela_lanc(lista) %}
+<table>
+  <thead><tr><th>Vencimento</th><th class="desc">Descrição</th><th>Categorias</th><th>Valor</th><th>Status</th><th>Ações</th></tr></thead>
+  <tbody>
+  {% for t in lista %}{{ linha_lanc(t) }}
+  {% else %}<tr><td colspan="6" class="muted">Nenhum lançamento neste mês.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+  <h2>Lançamentos do mês</h2>
+  {% set receitas = txs | selectattr('kind', 'equalto', 'receita') | rejectattr('reembolso') | list %}
+  {% set despesas = txs | selectattr('kind', 'equalto', 'despesa') | rejectattr('reembolso') | list %}
+  {% set terceiros = txs | selectattr('reembolso') | list %}
+
+  <details class="panel" style="margin-top: 16px;" open>
+    <summary><strong>Receitas</strong> <span class="muted">({{ receitas | length }}) · {{ s.receitas_total | brl }}</span></summary>
+    {{ tabela_lanc(receitas) }}
+  </details>
+
+  <details class="panel" style="margin-top: 16px;" open>
+    <summary><strong>Despesas</strong> <span class="muted">({{ despesas | length }}) · {{ s.despesas_total | brl }}</span></summary>
+    {{ tabela_lanc(despesas) }}
+  </details>
+
+  <details class="panel" style="margin-top: 16px;">
+    <summary><strong>Terceiros</strong> <span class="muted">({{ terceiros | length }}) a receber de terceiros · {{ reembolsos_total | brl }}</span></summary>
+    {{ tabela_lanc(terceiros) }}
+  </details>
 </div>
 
 {% include "_chart.html" %}

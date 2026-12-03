@@ -11,13 +11,14 @@
 {% import "_macros.html" as m %}
 <div class="wrap">
   {{ m.voltar(base() ~ '/categorias') }}
-  <h1>{{ tag.name | pessoa if tag.kind == 'pessoa' else tag.name | lower }}
-    {% if tag.excludes_from_total %}<span class="pill">não soma no total</span>{% endif %}
-    {% if tag.kind == 'pessoa' %}<span class="pill">pessoa</span>{% elif tag.kind == 'recorrente' %}<span class="pill">recorrente</span>{% else %}<span class="pill">categoria</span>{% endif %}
+  <h1>{% if e_cartao %}{{ nome_cartao }}{% else %}{{ tag.name | pessoa if tag.kind == 'pessoa' else tag.name | lower }}{% endif %}
+    {% if tag.kind == 'pessoa' %}<span class="pill">pessoa</span>{% elif tag.kind == 'recorrente' %}<span class="pill">recorrente</span>{% elif e_cartao %}<span class="pill">cartão</span>{% else %}<span class="pill">categoria</span>{% endif %}
   </h1>
   <div class="acoes esq">
     {% if tag.kind == 'recorrente' %}
       <a class="btn small" href="{{ base() }}/recorrentes">Editar na aba Recorrentes</a>
+    {% elif e_cartao %}
+      <a class="btn small" href="{{ base() }}/cartoes">Editar no cartão</a>
     {% else %}
       <a class="btn small" href="{{ base() }}/categorias/{{ tag.id }}/editar">Editar</a>
     {% endif %}
@@ -25,7 +26,7 @@
 
   <h2>Evolução da categoria</h2>
   <div class="panel">
-    <p class="aviso">Últimos {{ antes }} meses ({{ soma6.inicio | mes }} a {{ soma6.fim | mes }}): receitas <strong class="ok">{{ soma6.receitas | brl }}</strong> · despesas <strong class="bad">{{ soma6.despesas | brl }}</strong></p>
+    <p class="aviso">Meses do gráfico ({{ soma6.inicio }} a {{ soma6.fim }}): receitas <strong class="ok">{{ soma6.receitas | brl }}</strong> · despesas <strong class="bad">{{ soma6.despesas | brl }}</strong> · a receber <strong style="color: var(--reembolso)">{{ soma6.a_receber | brl }}</strong></p>
     <div class="chart"><canvas id="chartCategoria"></canvas></div>
     <p class="aviso">Barras mais claras são meses ainda não fechados. O contorno marca o mês atual.</p>
   </div>
@@ -33,8 +34,9 @@
   {{ m.mesnav(base() ~ '/categorias/' ~ tag.id, ref) }}
 
   <section class="cards">
-    <div class="card"><small>Despesas da categoria</small><div class="val bad">{{ despesas | brl }}</div></div>
-    <div class="card"><small>Receitas da categoria</small><div class="val ok">{{ receitas | brl }}</div></div>
+    <div class="card"><small>Receitas</small><div class="val ok">{{ receitas | brl }}</div></div>
+    <div class="card"><small>Despesas</small><div class="val bad">{{ despesas | brl }}</div></div>
+    <div class="card"><small>A receber</small><div class="val reembolso">{{ a_receber | brl }}</div></div>
   </section>
 
   <h2>Lançamentos no mês</h2>
@@ -45,16 +47,17 @@
       <tbody>
       {% for r in rows %}
       {% set atrasada = r.tx.kind == 'despesa' and r.tx.status == 'pendente' and r.tx.due_date < today %}
-      <tr class="linha-{{ r.tx.kind }}">
+      {% set a_receber = r.tx.kind == 'receita' and r.tx.reembolso %}
+      <tr class="linha-{{ 'reembolso' if a_receber else r.tx.kind }}">
         <td>{{ r.tx.due_date.strftime('%d/%m') }}</td>
         <td class="desc">{{ r.tx.description }}</td>
         <td class="muted">{{ r.conta }}</td>
-        <td class="muted">{{ 'Despesa' if r.tx.kind == 'despesa' else 'Receita' }}</td>
-        <td class="{{ 'ok' if r.tx.kind == 'receita' else 'bad' }}">{{ r.tx.amount_cents | brl }}</td>
+        <td class="muted">{{ 'Despesa' if r.tx.kind == 'despesa' else ('A receber' if a_receber else 'Receita') }}</td>
+        <td class="{{ 'reembolso' if a_receber else ('ok' if r.tx.kind == 'receita' else 'bad') }}" {% if a_receber %}style="color: var(--reembolso)"{% endif %}>{{ r.tx.amount_cents | brl }}</td>
         <td class="status">
           {% if r.tx.status == 'pago' %}<span class="pill ok">{{ 'Recebido' if r.tx.kind == 'receita' else 'Pago' }}</span>
           {% elif atrasada %}<span class="pill bad">Atrasado</span>
-          {% else %}<span class="pill">{{ 'A receber' if r.tx.kind == 'receita' else 'Pendente' }}</span>{% endif %}
+          {% else %}<span class="pill{{ ' reembolso' if r.tx.kind == 'receita' }}">{{ 'A receber' if r.tx.kind == 'receita' else 'Pendente' }}</span>{% endif %}
         </td>
       </tr>
       {% endfor %}

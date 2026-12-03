@@ -7,7 +7,8 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from sqlmodel import Session, select
 
 from app.db import get_session
-from app.services.charts import categoria_mensal, soma_categoria_periodo
+from app.services.cartoes import _nome_tag_cartao, nomes_exibidos_dos_cartoes
+from app.services.charts import categoria_mensal, totais_grafico
 from app.services.settings import get_int_setting
 from app.models import Account, Tag, TransactionTag
 from app.services.parcelados import ids_da_pessoa, renomear_pessoa
@@ -39,7 +40,11 @@ def tags_page(
     tags = session.exec(select(Tag).order_by(Tag.name)).all()
     pessoas = [t for t in tags if t.kind == PESSOA]
     recorrentes = [t for t in tags if t.kind == RECORRENTE]
-    categorias = [t for t in tags if t.kind not in (PESSOA, RECORRENTE)]
+    nomes_cartoes = {
+        _nome_tag_cartao(c.name) for c in session.exec(select(Account).where(Account.type == "cartao")).all()
+    }
+    cartoes = [t for t in tags if t.kind not in (PESSOA, RECORRENTE) and t.name in nomes_cartoes]
+    categorias = [t for t in tags if t.kind not in (PESSOA, RECORRENTE) and t.name not in nomes_cartoes]
     return templates.TemplateResponse(
         request,
         "tags.html",
@@ -47,6 +52,8 @@ def tags_page(
             "pessoas": pessoas,
             "recorrentes": recorrentes,
             "categorias": categorias,
+            "cartoes": cartoes,
+            "nomes_cartao": nomes_exibidos_dos_cartoes(session),
             "erro": erro,
             "ok": ok,
         },
@@ -61,7 +68,6 @@ def tags_antigo():
 @router.post("/categorias")
 def create_tag(
     name: str = Form(...),
-    excludes: bool = Form(False),
     tipo: str = Form("categoria"),
     session: Session = Depends(get_session),
 ):
@@ -78,7 +84,6 @@ def create_tag(
     except ValueError as e:
         session.rollback()
         return _erro("/categorias", str(e))
-    tag.excludes_from_total = excludes
     session.add(tag)
     session.commit()
     return RedirectResponse("/categorias?ok=criada", status_code=303)
@@ -88,7 +93,6 @@ def create_tag(
 def update_tag(
     tag_id: int,
     name: str = Form(...),
-    excludes: bool = Form(False),
     tipo: str | None = Form(None),
     session: Session = Depends(get_session),
 ):
@@ -123,7 +127,6 @@ def update_tag(
     except ValueError as e:
         session.rollback()
         return _erro(destino, str(e))
-    tag.excludes_from_total = excludes
     session.add(tag)
     session.commit()
     return RedirectResponse("/categorias?ok=salva", status_code=303)
@@ -155,13 +158,18 @@ def tag_report(tag_id: int, request: Request, mes: str | None = None, session: S
     rows = []
     receitas = 0
     despesas = 0
+    a_receber = 0
     for t in transactions_with_tag(session, tag.id, start, end):
         acc = session.get(Account, t.account_id) if t.account_id else None
         rows.append({"tx": t, "conta": acc.name if acc else "—"})
-        if t.kind == "receita":
+        if t.kind == "receita" and t.reembolso:
+            a_receber += t.amount_cents
+        elif t.kind == "receita":
             receitas += t.amount_cents
         elif t.kind == "despesa":
             despesas += t.amount_cents
+    grafico = categoria_mensal(session, tag.id, ref, antes, depois)
+    nomes_cartao = nomes_exibidos_dos_cartoes(session)
     return templates.TemplateResponse(
         request,
         "tag_detalhe.html",
@@ -173,10 +181,13 @@ def tag_report(tag_id: int, request: Request, mes: str | None = None, session: S
             "rows": rows,
             "receitas": receitas,
             "despesas": despesas,
+            "a_receber": a_receber,
             "today": date.today(),
-            "grafico": categoria_mensal(session, tag.id, ref, antes, depois),
+            "grafico": grafico,
+            "e_cartao": tag.id in nomes_cartao,
+            "nome_cartao": nomes_cartao.get(tag.id, ""),
             "antes": antes,
-            "soma6": soma_categoria_periodo(session, tag.id, ref, antes),
+            "soma6": totais_grafico(grafico),
         },
     )
 

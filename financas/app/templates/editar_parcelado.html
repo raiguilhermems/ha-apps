@@ -19,6 +19,7 @@
     <form class="grid" style="--cols: 4" method="post" action="{{ base() }}/parcelados/{{ plan.id }}/editar">
       <label class="span2">Descrição<input name="description" value="{{ plan.description }}" required></label>
       <label>Valor da parcela (R$)<input name="amount" value="{{ '%.2f'|format(plan.installment_cents / 100) | replace('.', ',') }}" required></label>
+      {% if plan.dividido_cents %}<label>Parte de terceiro por parcela (R$)<input name="dividido" value="{{ '%.2f'|format(plan.dividido_cents / 100) | replace('.', ',') }}" required></label>{% endif %}
       <label>Vencimento
         <select name="due_day">
           <option value="0" {{ 'selected' if plan.due_day == 0 }}>1º dia útil</option>

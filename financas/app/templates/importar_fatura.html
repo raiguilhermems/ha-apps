@@ -5,42 +5,65 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Importar fatura · FinHome</title>
   {% include "_style.html" %}
+  <style>
+    .bloco { border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: 12px 14px; margin: 0 0 14px; }
+    .bloco legend { padding: 0 6px; font-weight: 600; }
+    .bloco p { margin: 6px 0 0; }
+  </style>
 </head>
 <body>
 {% include "_nav.html" %}
 {% import "_macros.html" as m %}
 <div class="wrap">
-  {{ m.voltar(base() ~ '/parcelados') }}
+  {{ m.voltar(base() ~ '/cartoes') }}
   <h1>Importar fatura do Nubank</h1>
 
   {% if erro %}{{ m.erro(erro) }}{% endif %}
 
   <div class="panel">
-    <form class="grid" style="--cols: 4" method="post" action="{{ base() }}/parcelados/importar/previa" enctype="multipart/form-data">
-      <label class="span2">Arquivo CSV da fatura<input type="file" name="arquivo" accept=".csv,text/csv" required></label>
-      <label>Total da fatura (R$)<input name="total" placeholder="1.234,56" required></label>
-      <label class="span2">Mês e ano da fatura
-        <span class="duo">
-          <select name="mes_num">{% for num, nome in meses %}<option value="{{ num }}"{% if num == mes_atual_num %} selected{% endif %}>{{ nome }}</option>{% endfor %}</select>
-          <select name="ano">{% for a in anos %}<option value="{{ a }}"{% if a == ano_atual %} selected{% endif %}>{{ a }}</option>{% endfor %}</select>
-        </span>
-      </label>
-      <p class="aviso todo">O total é o valor que vem no fim da fatura: digite você mesmo, o CSV não traz esse número. Cartão novo? Preencha os dois campos da direita. Ele é criado ao continuar.</p>
-      <label>Cartão cadastrado
-        <select name="cartao_id">
-          <option value="">— nenhum —</option>
-          {% for c in cartoes %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
-        </select>
-      </label>
-      <label>Nome do cartão novo<input name="novo_nome" placeholder="Nubank"></label>
-      <label>Dia de vencimento (cartão novo)<input name="novo_dia" type="number" min="1" max="31" placeholder="5"></label>
-      <div class="acao"><button type="submit" class="primary">Ver prévia</button></div>
+    <form method="post" action="{{ base() }}/cartoes/importar/previa" enctype="multipart/form-data">
+
+      <fieldset class="bloco">
+        <legend>1. Fatura</legend>
+        <div class="grid" style="--cols: 4">
+          <label class="span2">Arquivo CSV da fatura<input type="file" name="arquivo" accept=".csv,text/csv" required></label>
+          <label>Total da fatura (R$)<input name="total" placeholder="1.234,56" required></label>
+          <label>Pago por terceiro, à mão (R$)<input name="terceiro_manual" placeholder="0,00"></label>
+          <label>Quem pagou (à mão)<input name="pessoa_manual" placeholder="Ana"></label>
+          <label>Mês e ano da fatura
+            <span class="duo">
+              <select name="mes_num">{% for num, nome in meses %}<option value="{{ num }}"{% if num == mes_atual_num %} selected{% endif %}>{{ nome }}</option>{% endfor %}</select>
+              <select name="ano">{% for a in anos %}<option value="{{ a }}"{% if a == ano_atual %} selected{% endif %}>{{ a }}</option>{% endfor %}</select>
+            </span>
+          </label>
+        </div>
+        <p class="aviso todo">O total é o valor que vem no fim da fatura: digite você mesmo, o CSV não traz esse número.</p>
+      </fieldset>
+
+      <fieldset class="bloco">
+        <legend>2. Cartão já cadastrado</legend>
+        <label>Escolha o cartão
+          <select name="cartao_id">
+            <option value="">— nenhum —</option>
+            {% for c in cartoes %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+          </select>
+        </label>
+        {% if not cartoes %}<p class="muted">Nenhum cartão cadastrado ainda.</p>{% endif %}
+      </fieldset>
+
+      <fieldset class="bloco">
+        <legend>3. Ou cadastrar um cartão novo</legend>
+        <p class="muted">Use só se o cartão não está na lista acima. Ele é criado ao continuar.</p>
+        <div class="grid" style="--cols: 3">
+          <label>Nome do cartão novo<input name="novo_nome" placeholder="Nubank"></label>
+          <label>Dia de vencimento (cartão novo)<input name="novo_dia" type="number" min="1" max="31" placeholder="5"></label>
+          <label>Dia de fechamento (cartão novo)<input name="novo_fechamento" type="number" min="1" max="31" placeholder="25"></label>
+        </div>
+      </fieldset>
+
+      <div class="barra-final"><button type="submit" class="primary">Ver prévia</button></div>
     </form>
   </div>
-
-  {% if not cartoes %}
-  <p class="muted">Nenhum cartão cadastrado ainda. Pode cadastrar aqui mesmo ou na aba Cartões.</p>
-  {% endif %}
 </div>
 </body>
 </html>

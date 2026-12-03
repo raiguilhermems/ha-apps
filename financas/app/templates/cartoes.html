@@ -5,14 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cartões · FinHome</title>
   {% include "_style.html" %}
+  <style>
+    details.secao-fatura {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: .75rem .9rem; margin: .75rem 0;
+    }
+  </style>
 </head>
 <body>
 {% include "_nav.html" %}
 {% import "_macros.html" as m %}
 <div class="wrap">
   <h1>Cartões</h1>
+  <p><a class="btn" href="{{ base() }}/cartoes/importar">Importar fatura do Nubank</a></p>
 
-  <details class="panel" {% if erro or not cartoes %}open{% endif %}>
+  <details class="panel" style="margin-top: 16px;" {% if erro or not cartoes %}open{% endif %}>
     <summary><strong>Gerenciar cartões</strong> <span class="muted">cadastrar, editar datas ou excluir</span></summary>
 
     <h3>Novo cartão</h3>
@@ -87,6 +94,7 @@
         <strong>{{ c.name }}</strong>
         {% if r.vence %}<span class="muted">vence {{ r.vence.strftime('%d/%m') }}{% if r.fecha %} · fecha {{ r.fecha.strftime('%d/%m') }}{% endif %}</span>{% endif %}
         <span class="pill {{ {'paga': 'ok', 'em aberto': 'aberta', 'fechada': 'fechada'}.get(r.situacao, 'sem') }}">{{ r.situacao | capitalize }}</span>
+        {% if tags_cartao.get(c.id) %}<a class="btn icon" href="{{ base() }}/categorias/{{ tags_cartao[c.id] }}" title="Ver o detalhamento deste cartão" aria-label="Ver o detalhamento deste cartão">{{ m.icone('ver') }}</a>{% endif %}
       </div>
 
       {% if not r.vence %}
@@ -119,51 +127,52 @@
           {% endif %}
 
           {% if r.itens %}
-          {% set suas = r.itens | rejectattr('destino', 'equalto', 'terceiro') | list %}
-          {% set de_terceiros = r.itens | selectattr('destino', 'equalto', 'terceiro') | list %}
-          {% if suas %}
-          <h3>Minhas compras · {{ suas | sum(attribute='valor_cents') | brl }}</h3>
-          <table>
-            <thead><tr><th class="desc">Compra</th><th>Tipo</th><th class="desc">Categorias</th><th>Valor</th></tr></thead>
-            <tbody>
-            {% for it in suas %}
-              <tr>
-                <td class="desc">{{ it.descricao }}</td>
-                <td>{{ 'parcelada' if it.kind == 'parcelado' else ('importada' if it.kind == 'vencimento' else 'manual') }}</td>
-                <td class="desc muted">{{ it.categorias or '—' }}</td>
-                <td>{{ it.valor_cents | brl }}</td>
-              </tr>
-            {% endfor %}
-            </tbody>
-          </table>
+          {% for chave, rotulo in [('vencimento', 'Vencimento'), ('parcelada', 'Parcelada'), ('adiantada', 'Adiantada'), ('terceiro', 'Terceiros')] %}
+          {% set lista = r.secoes[chave] %}
+          {% if lista %}
+          <details class="secao-fatura">
+            <summary><strong>{{ rotulo }}</strong> <span class="muted">{{ lista | length }} compra(s) · {{ lista | sum(attribute='valor_cents') | brl }}</span></summary>
+            <table>
+              <thead>
+                <tr>
+                  <th>Data</th>
+                  <th class="desc">Compra</th>
+                  {% if chave == 'terceiro' %}<th>Tipo</th>{% endif %}
+                  {% if chave != 'vencimento' %}<th>Parcela</th>{% endif %}
+                  {% if chave == 'terceiro' %}<th class="desc">Quem paga</th>{% endif %}
+                  <th style="text-align: center;">Categorias</th>
+                  <th>Valor</th>
+                </tr>
+              </thead>
+              <tbody>
+              {% for it in lista %}
+                <tr>
+                  <td>{{ it.data_compra.strftime('%d/%m/%Y') if it.data_compra else '' }}</td>
+                  <td class="desc">{{ it.descricao }}</td>
+                  {% if chave == 'terceiro' %}<td>{{ 'Parcelada' if it.kind == 'parcelado' else 'Vencimento' }}</td>{% endif %}
+                  {% if chave != 'vencimento' %}<td>{{ r.parcelas.get(it.id) or '' }}</td>{% endif %}
+                  {% if chave == 'terceiro' %}<td class="desc">{{ m.cat_pill(tags_ids.get(it.pessoa), it.pessoa, 'pessoa') }}</td>{% endif %}
+                  <td class="desc" style="text-align: center;">{% for c in (it.categorias or '').split() %}{{ m.cat_pill(tags_ids.get(c), c) }} {% else %}<span class="muted" style="display:block;text-align:center">—</span>{% endfor %}</td>
+                  <td>{{ it.valor_cents | brl }}</td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </details>
           {% endif %}
-          {% if de_terceiros %}
-          <h3>De terceiros · {{ de_terceiros | sum(attribute='valor_cents') | brl }}</h3>
-          <table>
-            <thead><tr><th class="desc">Compra</th><th>Tipo</th><th class="desc">Terceiro</th><th>Valor</th></tr></thead>
-            <tbody>
-            {% for it in de_terceiros %}
-              <tr>
-                <td class="desc">{{ it.descricao }}</td>
-                <td>{{ 'parcelada' if it.kind == 'parcelado' else ('importada' if it.kind == 'vencimento' else 'manual') }}</td>
-                <td class="desc">{{ it.pessoa | pessoa }}</td>
-                <td>{{ it.valor_cents | brl }}</td>
-              </tr>
-            {% endfor %}
-            </tbody>
-          </table>
-          {% endif %}
+          {% endfor %}
           {% endif %}
         {% else %}
           <p class="aviso">Fatura ainda não lançada.</p>
         {% endif %}
 
         {% if not f %}
+        {% if r.terceiro_previsto %}<p class="muted">Terceiro sugerido pelas parcelas a receber deste cartão neste mês. Confira antes de lançar.</p>{% endif %}
         <form class="grid" style="--cols: 4" method="post" action="{{ base() }}/cartoes/{{ c.id }}/fatura">
           <input type="hidden" name="mes" value="{{ ref }}">
           <label>Total da fatura (R$)<input name="total" value="{{ ('%.2f'|format(f.total_cents / 100)) | replace('.', ',') if f else '' }}" placeholder="1.234,56" required></label>
-          <label>Pago por terceiro, à mão (R$)<input name="terceiro" value="{{ ('%.2f'|format(f.terceiro_cents / 100)) | replace('.', ',') if f and f.terceiro_cents else '' }}" placeholder="0,00"></label>
-          <label>Quem pagou por terceiro<input name="pessoa" value="{{ f.pessoa | pessoa if f and f.pessoa else '' }}" placeholder="Ana"></label>
+          <label>Pago por terceiro, à mão (R$)<input name="terceiro" value="{{ ('%.2f'|format(r.terceiro_previsto / 100)) | replace('.', ',') if r.terceiro_previsto else '' }}" placeholder="0,00"></label>
+          <label>Quem pagou por terceiro<input name="pessoa" value="{{ r.pessoa_previsto | pessoa if r.pessoa_previsto else '' }}" placeholder="Ana"></label>
           <button type="submit" class="primary">{{ 'Salvar fatura' if f else 'Lançar fatura' }}</button>
         </form>
         {% endif %}

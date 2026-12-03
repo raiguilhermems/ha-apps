@@ -10,7 +10,7 @@
 {% include "_nav.html" %}
 {% import "_macros.html" as m %}
 {% macro plano(plan, receber) %}
-    <div class="panel {{ 'plano-receber' if receber else 'plano-pagar' }}">
+    <div id="plano-{{ plan.id }}" class="panel {{ 'plano-receber' if receber else 'plano-pagar' }}">
       <div class="plano-titulo">
         <h3>{{ plan.descricao }}</h3>
         <div class="acoes esq">
@@ -31,7 +31,7 @@
         {% for c in plan.categorias %}{{ m.cat_pill(c.id, c.nome, c.kind) }}{% endfor %}
         {% if plan.concluido %}<span class="pill ok">Concluído</span>{% endif %}
       </p>
-      <p class="aviso">{{ plan.pagas }} de {{ plan.total }} {{ 'recebidas' if receber else 'pagas' }} · restam {{ plan.restantes }} · saldo {{ plan.saldo | brl }}{% if not receber and plan.desconto > 0 %} · desconto estimado ao quitar antecipado: <strong class="ok">{{ plan.desconto | brl }}</strong>{% endif %}</p>
+      <p class="aviso">{{ plan.pagas }} de {{ plan.total }} {{ 'recebidas' if receber else 'pagas' }} · restam {{ plan.restantes }} · saldo {{ plan.saldo | brl }}{% if not receber and plan.desconto > 0 %} · desconto estimado ao quitar antecipado: <strong class="ok">{{ plan.desconto | brl }}</strong>{% endif %}{% if plan.desconto_recebido %} · desconto recebido por antecipação: <strong class="ok">{{ plan.desconto_recebido | brl }}</strong>{% endif %}</p>
       <table>
         <thead><tr><th>Parcela</th><th>Mês</th><th>Vencimento</th><th>Valor</th><th>Status</th><th>Ações</th></tr></thead>
         <tbody>
@@ -87,8 +87,6 @@
     <div class="card"><small>Parcelamentos ativos</small><div class="val">{{ (plans_pagar + plans_receber) | rejectattr('concluido') | list | length }}</div></div>
   </section>
 
-  <p><a class="btn" href="{{ base() }}/parcelados/importar">Importar fatura do Nubank</a></p>
-
   <h2>Parcelas por mês (próximos 12 meses)</h2>
   <div class="panel">
     <div class="chart"><canvas id="chartParcelas"></canvas></div>
@@ -134,13 +132,24 @@
     <p class="aviso">Parcelas de cartão ficam só nesta tela, porque já estão na fatura. Marque cada uma como paga quando a fatura for paga. As demais entram no Início automaticamente, no mês de cada parcela. Compras feitas para outra pessoa entram pela importação da fatura, na seção A receber.</p>
   </div>
 
-  <h2>A receber</h2>
-  {% for plan in plans_receber %}{{ plano(plan, true) }}
-  {% else %}<p class="muted">Nenhuma compra de terceiros a receber. Elas entram pela importação da fatura, marcando "de outra pessoa".</p>{% endfor %}
+  <details class="panel" style="margin-top: 16px;">
+    <summary><strong>A receber</strong> <span class="muted">({{ plans_receber | rejectattr('concluido') | list | length }}) parcelamentos em aberto</span></summary>
+    {% for plan in plans_receber if not plan.concluido %}{{ plano(plan, true) }}
+    {% else %}<p class="muted">Nenhuma compra de terceiros a receber em aberto. Elas entram pela importação da fatura, marcando "de outra pessoa".</p>{% endfor %}
+  </details>
 
-  <h2>A pagar</h2>
-  {% for plan in plans_pagar %}{{ plano(plan, false) }}
-  {% else %}<p class="muted">Nenhum parcelamento a pagar.</p>{% endfor %}
+  <details class="panel" style="margin-top: 16px;">
+    <summary><strong>A pagar</strong> <span class="muted">({{ plans_pagar | rejectattr('concluido') | list | length }}) parcelamentos em aberto</span></summary>
+    {% for plan in plans_pagar if not plan.concluido %}{{ plano(plan, false) }}
+    {% else %}<p class="muted">Nenhum parcelamento a pagar em aberto.</p>{% endfor %}
+  </details>
+
+  {% set concluidos = (plans_pagar + plans_receber) | selectattr('concluido') | list %}
+  <details class="panel" style="margin-top: 16px;">
+    <summary><strong>Concluídos</strong> <span class="muted">({{ concluidos | length }}) parcelamentos já quitados</span></summary>
+    {% for plan in concluidos %}{{ plano(plan, plan.tipo == 'receber') }}
+    {% else %}<p class="muted">Nenhum parcelamento concluído ainda.</p>{% endfor %}
+  </details>
 </div>
 
 {% include "_chart.html" %}

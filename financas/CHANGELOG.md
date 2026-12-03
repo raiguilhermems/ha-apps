@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026.12.0 — 03/12/2026
+
+- Parcelados: a parte de terceiro de uma compra dividida pode ser editada em **Parcelados** e em **Editar fatura**. A mudança vale para o parcelado inteiro.
+- Cartões: remover um parcelado na edição da fatura apaga o parcelado inteiro, incluindo a parte de terceiro. Excluir um parcelado em Parcelados também tira as compras dele das faturas. Fatura paga recusa a exclusão.
+- Cartões: o terceiro lançado à mão aparece como "Nome - fatura mês - cartão", por exemplo "Arlete · fatura dez/2026 · Nubank Raí". O mesmo nome vai para o reembolso no Início.
+- Cartões: as seções de cada fatura (Vencimento, Parcelada, Adiantada e Terceiros) ficam recolhidas, no mesmo estilo de Parcelados.
+- Prévia da importação: as linhas são ordenadas por situação (nova, cadastrada, paga, lançada e ignorada) e depois pela data. O desconto fica na mesma linha da situação.
+- Categorias e pessoas: o a receber aparece no gráfico e no cartão **A receber**, em laranja. O resumo do período soma exatamente as barras que o gráfico mostra.
+- Categorias e pessoas: a tabela de lançamentos mostra o a receber como "A receber", em laranja, e não como receita.
+- Categorias: a opção **Não soma no total** saiu. Categorias antigas que a tinham marcada passam a contar no total. A categoria terceiro antiga continua fora do total.
+- Parcelados: **A receber**, **A pagar** e **Concluídos** ficam recolhidos. Concluídos reúne os parcelamentos já quitados.
+- Cartões viram categorias: cada cartão tem uma categoria com o nome dele. A despesa de cada fatura entra nela, então a tela da categoria mostra quanto o cartão custou em cada mês. Cartões antigos ganham a categoria na primeira abertura do app.
+- Cartões: a categoria de um cartão aparece como "cartão", com o nome como foi cadastrado. Na tela de Cartões, um ícone ao lado da situação da fatura leva ao detalhamento.
+- Categorias: as seções Pessoas, Recorrentes e Categorias ficam recolhidas. Os cartões aparecem numa seção própria, Cartões, separada das categorias.
+- Início: os lançamentos do mês ficam em três seções recolhíveis, na ordem Receitas, Despesas e Terceiros. Receitas e Despesas abrem por padrão; Terceiros fica fechada. Cada linha tem a cor do seu tipo: verde, laranja ou vermelho.
+- Recorrentes: **Regras** fica recolhida, logo acima de **Verificação do mês**.
+- Correção: ao comparar uma compra da prévia com a já lançada, o nome de quem paga não diferencia maiúsculas. Antes, uma compra dividida podia pedir para mudar em Parcelados sem ter mudado nada.
+- Atenção: ao abrir esta versão, cada cartão ganha uma categoria com o nome dele, e as despesas das faturas antigas entram nela. A migração é automática e pode rodar mais de uma vez sem efeito extra.
+
 ## 2026.11.2 — 27/11/2026
 
 - Cartões: cada cartão tem vencimento e fechamento da fatura. A tela mostra se a fatura está em aberto ou fechada.

@@ -48,42 +48,10 @@
     <p class="aviso" data-venc-aviso></p>
   </div>
 
-  <h2>Verificação do mês</h2>
-  {{ m.mesnav(base() ~ '/recorrentes', ref) }}
-  {% if verif %}
-  <div class="panel">
-    <table>
-      <thead><tr><th class="desc">Descrição</th><th>Tipo</th><th>Esperado</th><th>Lançado</th><th>Status</th></tr></thead>
-      <tbody>
-      {% for v in verif %}
-      <tr class="linha-{{ v.tipo }}">
-        <td class="desc">{{ v.descricao }}</td>
-        <td class="muted">{{ 'Despesa' if v.tipo == 'despesa' else 'Receita' }}</td>
-        <td><span class="celula-valor">{{ v.esperado | brl }}{% if v.variavel %}<span class="pill">variável</span>{% endif %}</span></td>
-        <td>
-          {% if v.real is none %}<span class="muted">—</span>{% else %}{{ v.real | brl }}{% endif %}
-          {% if v.divergente %}<span class="pill bad">valor diferente</span>{% endif %}
-        </td>
-        <td class="status">
-          {% if v.status == 'pago' %}<span class="pill ok">Pago</span>
-          {% elif v.status == 'recebido' %}<span class="pill ok">Recebido</span>
-          {% elif v.status == 'atrasado' %}<span class="pill bad">Atrasado</span>
-          {% elif v.status == 'a receber' %}<span class="pill">A receber</span>
-          {% elif v.status == 'pendente' %}<span class="pill">Pendente</span>
-          {% else %}<span class="pill">Não lançado</span>{% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% else %}
-  <p class="muted">Nenhuma recorrência ativa.</p>
-  {% endif %}
-
-  <h2>Regras</h2>
+  <details class="panel" style="margin-top: 16px;">
+    <summary><strong>Regras</strong> <span class="muted">({{ rows | length }}) recorrências cadastradas</span></summary>
   {% if rows %}
-  <div class="panel">
+  <div>
     <table>
       <thead><tr><th class="desc">Descrição</th><th>Tipo</th><th>Valor</th><th>Dia</th><th>Cartão</th><th>Situação</th><th>Ações</th></tr></thead>
       <tbody>
@@ -119,6 +87,40 @@
   {% else %}
   <p class="muted">Nenhuma recorrência cadastrada.</p>
   {% endif %}
+  </details>
+  <h2>Verificação do mês</h2>
+  {{ m.mesnav(base() ~ '/recorrentes', ref) }}
+  {% if verif %}
+  <div class="panel">
+    <table>
+      <thead><tr><th class="desc">Descrição</th><th>Tipo</th><th>Esperado</th><th>Lançado</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for v in verif %}
+      <tr class="linha-{{ v.tipo }}">
+        <td class="desc">{{ v.descricao }}</td>
+        <td class="muted">{{ 'Despesa' if v.tipo == 'despesa' else 'Receita' }}</td>
+        <td><span class="celula-valor">{{ v.esperado | brl }}{% if v.variavel %}<span class="pill">variável</span>{% endif %}</span></td>
+        <td>
+          {% if v.real is none %}<span class="muted">—</span>{% else %}{{ v.real | brl }}{% endif %}
+          {% if v.divergente %}<span class="pill bad">valor diferente</span>{% endif %}
+        </td>
+        <td class="status">
+          {% if v.status == 'pago' %}<span class="pill ok">Pago</span>
+          {% elif v.status == 'recebido' %}<span class="pill ok">Recebido</span>
+          {% elif v.status == 'atrasado' %}<span class="pill bad">Atrasado</span>
+          {% elif v.status == 'a receber' %}<span class="pill">A receber</span>
+          {% elif v.status == 'pendente' %}<span class="pill">Pendente</span>
+          {% else %}<span class="pill">Não lançado</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">Nenhuma recorrência ativa.</p>
+  {% endif %}
+
 </div>
 <script>
 function toggleCartao(sel) {

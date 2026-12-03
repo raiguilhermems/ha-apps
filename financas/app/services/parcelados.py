@@ -10,7 +10,7 @@ from datetime import date
 
 from sqlmodel import Session, select
 
-from app.models import Account, InstallmentPlan, Tag, Transaction, TransactionTag
+from app.models import Account, DescontoAntecipacao, InstallmentPlan, Tag, Transaction, TransactionTag
 from app.services.cartoes import fechamento_fatura, renomear_pessoa_nas_faturas
 from app.services.recurring import get_or_create_card
 from app.services.tags import PESSOA, parse_tags, reservar_categoria, set_tags
@@ -150,9 +150,13 @@ def generate_installments(session: Session, months_ahead: int = 12) -> int:
 
     for plan in session.exec(select(InstallmentPlan)).all():
         receber = plan.tipo == "receber"
-        m = base
-        if plan.generated_until:
-            m = max(base, add_months(plan.generated_until, 1))
+        if receber and plan.desde_fatura:
+            # A receber vindo de fatura começa na parcela da fatura, mesmo se o mês já passou
+            m = add_months(plan.first_due_month, max(plan.parcela_inicial, 1) - 1)
+        else:
+            m = base
+            if plan.generated_until:
+                m = max(base, add_months(plan.generated_until, 1))
         while m <= target_end:
             n = _months_between(plan.first_due_month, m) + 1
             # Em "receber", parcelas antes da atual não são criadas
@@ -275,6 +279,14 @@ def schedule_summaries(session: Session) -> dict:
                 taxa,
             )
 
+        # Desconto que o banco já deu por quitar antes (vem do CSV da fatura)
+        recebido = sum(
+            d.valor_cents
+            for d in session.exec(
+                select(DescontoAntecipacao).where(DescontoAntecipacao.plan_id == p.id)
+            ).all()
+        )
+
         restantes = p.installments_total - pagas
         concluido = restantes == 0
         if not concluido:
@@ -314,6 +326,7 @@ def schedule_summaries(session: Session) -> dict:
             "restantes": restantes,
             "saldo": saldo,
             "desconto": desconto,
+            "desconto_recebido": recebido,
             "concluido": concluido,
             "rows": rows,
         })
@@ -357,6 +370,53 @@ def update_plan(
         set_tags(session, t, parse_tags(plan.tags_text))
 
 
+def criar_divisao(
+    session: Session,
+    plano: InstallmentPlan,
+    dividido_cents: int,
+    pessoa: str,
+    parcela_atual: int,
+    categorias: str = "",
+    nome: str = "",
+) -> InstallmentPlan:
+    """Põe uma parte fixa de cada parcela de um parcelado seu a cargo de terceiro.
+
+    Cria um plano a receber com o mesmo cronograma, só com essa parte, a partir da parcela
+    atual. O plano seu continua cobrando a parcela inteira (é o que o banco cobra): a fatura
+    é que separa a parte de terceiro, e ela sai da sua despesa.
+    """
+    if plano.tipo != "pagar" or plano.account_id is None:
+        raise ValueError("Só dá para dividir uma compra sua no cartão")
+    if plano.dividido_cents:
+        raise ValueError("Esta compra já tem parte de terceiro")
+    if not pessoa.strip():
+        raise ValueError("Informe quem vai pagar a parte de terceiro")
+    if not 0 < dividido_cents < plano.installment_cents:
+        raise ValueError("A parte de terceiro deve ser maior que zero e menor que a parcela")
+    twin = create_plan(
+        session,
+        " ".join(nome.split()) or plano.description,
+        "a_receber",
+        "",
+        dividido_cents,
+        plano.installments_total,
+        1,
+        plano.first_due_month,
+        plano.due_day,
+        categorias,
+        tipo="receber",
+        pessoa=pessoa,
+        cartao_origem_id=plano.account_id,
+    )
+    twin.parcela_inicial = parcela_atual
+    twin.dividido_de_id = plano.id
+    session.add(twin)
+    plano.dividido_cents = dividido_cents
+    session.add(plano)
+    session.flush()
+    return twin
+
+
 def converter_para_receber(
     session: Session,
     plan: InstallmentPlan,
@@ -364,8 +424,12 @@ def converter_para_receber(
     cartao_origem_id: int,
     current_n: int,
     categorias: str = "",
+    nome: str = "",
 ) -> None:
-    """Transforma um parcelado de cartão em a receber. Parcelas já pagas ficam como histórico."""
+    """Transforma um parcelado de cartão em a receber. Parcelas já pagas ficam como histórico.
+
+    Com nome, o plano passa a ter esse nome (o da prévia), e não o nome antigo.
+    """
     for t in session.exec(select(Transaction).where(Transaction.installment_plan_id == plan.id)).all():
         if t.status == "pendente":
             for link in session.exec(select(TransactionTag).where(TransactionTag.transaction_id == t.id)).all():
@@ -376,7 +440,11 @@ def converter_para_receber(
             t.installment_n = None
             session.add(t)
     session.flush()
+    if plan.dividido_cents:
+        raise ValueError("Esta compra tem parte de terceiro. Tire a divisão em Parcelados antes")
     plan.tipo = "receber"
+    if " ".join(nome.split()):
+        plan.description = " ".join(nome.split())
     plan.pessoa = pessoa.strip()
     plan.cartao_origem_id = cartao_origem_id
     plan.account_id = None
@@ -391,8 +459,72 @@ def converter_para_receber(
         _garantir_pessoa(session, nome)
 
 
+def editar_divisao(
+    session: Session,
+    plano: InstallmentPlan,
+    description: str,
+    installment_cents: int,
+    dividido_cents: int,
+    due_day: int,
+    categorias: str = "",
+) -> set[int]:
+    """Edita uma compra dividida: valor da parcela, parte de terceiro, dia e nome.
+
+    Atualiza o plano seu, o de terceiro e as parcelas pendentes. Nas faturas, a linha sua
+    passa a ser a parcela menos a parte, e a de terceiro passa a ser a parte. Devolve os ids
+    das faturas que precisam ser recalculadas.
+    """
+    from app.models import FaturaItem
+
+    if plano.tipo != "pagar" or not plano.dividido_cents:
+        raise ValueError("Esta compra não tem parte de terceiro")
+    if not 0 < dividido_cents < installment_cents:
+        raise ValueError("A parte de terceiro deve ser maior que zero e menor que a parcela")
+    twin = session.exec(select(InstallmentPlan).where(InstallmentPlan.dividido_de_id == plano.id)).first()
+    if twin is None:
+        raise ValueError("Parte de terceiro não encontrada")
+
+    update_plan(session, plano, description, installment_cents, due_day, categorias)
+    plano.dividido_cents = dividido_cents
+    session.add(plano)
+    update_plan(session, twin, description, dividido_cents, due_day, categorias)
+
+    faturas: set[int] = set()
+    for item in session.exec(select(FaturaItem).where(FaturaItem.plan_id == plano.id)).all():
+        item.valor_cents = dividido_cents if item.destino == "terceiro" else installment_cents - dividido_cents
+        session.add(item)
+        faturas.add(item.fatura_id)
+    session.flush()
+    return faturas
+
+
+def renomear_plano(session: Session, plan: InstallmentPlan, nome: str) -> None:
+    """Muda o nome do parcelado e o das parcelas ainda não pagas. As pagas ficam como histórico."""
+    nome = " ".join(nome.split())
+    if not nome:
+        return
+    plan.description = nome
+    session.add(plan)
+    for t in session.exec(select(Transaction).where(Transaction.installment_plan_id == plan.id)).all():
+        if t.status == "pendente" and t.installment_n:
+            t.description = _descricao(plan, t.installment_n)
+            session.add(t)
+
+
 def delete_plan(session: Session, plan: InstallmentPlan) -> None:
-    """Apaga as parcelas pendentes. As já pagas ficam como histórico, sem vínculo."""
+    """Apaga as parcelas pendentes. As já pagas ficam como histórico, sem vínculo.
+
+    Apaga também o plano a receber da parte de terceiro, se a compra estiver dividida.
+    """
+    for twin in session.exec(
+        select(InstallmentPlan).where(InstallmentPlan.dividido_de_id == plan.id)
+    ).all():
+        delete_plan(session, twin)
+    if plan.dividido_de_id:
+        origem = session.get(InstallmentPlan, plan.dividido_de_id)
+        if origem is not None:
+            origem.dividido_cents = 0
+            session.add(origem)
     for t in session.exec(
         select(Transaction).where(Transaction.installment_plan_id == plan.id)
     ).all():
@@ -406,8 +538,55 @@ def delete_plan(session: Session, plan: InstallmentPlan) -> None:
             t.installment_plan_id = None
             t.installment_n = None
             session.add(t)
+    for desconto in session.exec(
+        select(DescontoAntecipacao).where(DescontoAntecipacao.plan_id == plan.id)
+    ).all():
+        session.delete(desconto)
     session.flush()
     session.delete(plan)
+
+
+def garantir_parcela(session: Session, plan: InstallmentPlan, n: int) -> Transaction | None:
+    """Parcela n do plano, criada se ainda não existir. None quando o mês dela já passou."""
+    tx = session.exec(
+        select(Transaction).where(
+            Transaction.installment_plan_id == plan.id,
+            Transaction.installment_n == n,
+        )
+    ).first()
+    if tx is not None:
+        return tx
+    m = add_months(plan.first_due_month, n - 1)
+    if m < current_month():
+        return None
+    receber = plan.tipo == "receber"
+    tx = Transaction(
+        description=_descricao(plan, n),
+        amount_cents=plan.installment_cents,
+        due_date=due_in_month(m, plan.due_day),
+        kind="receita" if receber else "despesa",
+        reembolso=receber,
+        account_id=plan.account_id,
+        installment_plan_id=plan.id,
+        installment_n=n,
+        status="pendente",
+    )
+    session.add(tx)
+    session.flush()
+    set_tags(session, tx, parse_tags(plan.tags_text))
+    return tx
+
+
+def quitar_uma_parcela(session: Session, plan: InstallmentPlan, n: int, data_pagto: date) -> bool:
+    """Marca só a parcela n como paga, na data dada (adiantamento). Devolve True se mudou agora."""
+    tx = garantir_parcela(session, plan, n)
+    if tx is None or tx.status == "pago":
+        return False
+    tx.status = "pago"
+    tx.paid_date = data_pagto
+    session.add(tx)
+    session.flush()
+    return True
 
 
 def quitar_parcelamento(session: Session, plan: InstallmentPlan) -> int:

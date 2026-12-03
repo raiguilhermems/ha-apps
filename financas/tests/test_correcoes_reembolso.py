@@ -73,7 +73,8 @@ def test_renomear_pessoa_atualiza_fatura_sem_duplicar_reembolso(session):
         select(Transaction).where(Transaction.reembolso.is_(True), Transaction.fatura_id.is_not(None))
     ).all()
     assert len(reembolsos) == 1
-    assert reembolsos[0].description.startswith("Ana Maria · Fatura Nubank")
+    assert reembolsos[0].description.startswith("Ana Maria · ")
+    assert reembolsos[0].description.endswith("/11/2026")
 
     # Lançar a fatura de novo com o mesmo total não pode criar outro reembolso
     cartao = session.exec(select(Account)).one()

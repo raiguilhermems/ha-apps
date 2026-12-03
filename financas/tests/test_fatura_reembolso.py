@@ -149,13 +149,15 @@ def _tudo_sua(session):
     return session.exec(select(Account).where(Account.type == "cartao")).one(), session.exec(select(FaturaCartao)).one()
 
 
-def test_reembolso_tem_nome_cartao_e_mes(session):
+def test_reembolso_tem_nome_da_compra_e_data(session):
     _cartao(session)
     previa = montar_previa(session, ler_fatura_completa(CSV), "Nubank")
     gravar(session, "Nubank", VENC, _itens(previa, {0: (True, "Ana")}), total_cents=15000)
     session.commit()
     (reembolso,) = _reembolsos(session)
-    assert reembolso.description.startswith("Ana · Fatura Nubank · ")
+    # Nome de quem paga · nome da compra · data da compra (o link para a fatura fica no Início)
+    assert reembolso.description.startswith("Ana · Mercado Teste")
+    assert reembolso.description.endswith(" · 02/11/2026")
 
 
 def test_editar_compra_para_terceiro_cria_reembolso(session):

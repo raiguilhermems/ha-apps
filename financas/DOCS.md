@@ -18,6 +18,8 @@ Use **Novo lançamento** para cadastrar uma receita ou despesa avulsa. Escolha a
 
 Não há campo de terceiros aqui. Valores de terceiros entram pela fatura do cartão (tela **Cartões**) ou por **Parcelados → A receber**. Veja a seção **Como evitar duplicados**.
 
+A lista do mês tem três seções recolhíveis, nesta ordem: **Receitas** e **Despesas**, abertas por padrão, e **Terceiros**, fechada por padrão. Cada título mostra a quantidade de lançamentos e o total. A cor de cada linha mostra o tipo: verde para receita, vermelha para despesa e laranja para terceiros.
+
 Na lista do mês, cada lançamento tem ícones de ação. Passe o mouse sobre um ícone para ver o nome da ação. O ícone de estado muda conforme o tipo:
 
 - Despesa: ícone de check, **Marcar pago**. Enquanto não for paga e já passou do vencimento, aparece como **atrasado**.
@@ -44,7 +46,7 @@ Cadastre contas que se repetem todo mês. Escolha o valor, o vencimento e se é 
 
 As regras geram os lançamentos automaticamente nos próximos 12 meses. Parar ou excluir uma regra apaga os lançamentos futuros que ainda estão pendentes. Os que já foram pagos continuam no histórico.
 
-A tabela **Verificação do mês** mostra, para cada regra, se o lançamento do mês já foi criado e qual é a situação dele.
+A tabela **Verificação do mês** mostra, para cada regra, se o lançamento do mês já foi criado e qual é a situação dele. As **Regras** cadastradas ficam recolhidas, logo acima dela: clique para ver.
 
 Recorrências de cartão não aparecem no Início. O valor delas entra na fatura do cartão, e elas são quitadas quando você marca a fatura como paga.
 
@@ -61,6 +63,8 @@ Cadastre a compra com a descrição, a forma de pagamento, o valor de cada parce
 
 O gráfico mostra quanto vence por mês nos próximos 12 meses, sem contar as parcelas a receber. Parcelas anteriores ao mês do cadastro são consideradas pagas.
 
+As listas **A receber** e **A pagar** ficam recolhidas, com a contagem de parcelamentos em aberto. **Concluídos** reúne os parcelamentos já quitados, também recolhido.
+
 **Desconto por antecipação:** só nas compras no cartão, nas compras a pagar, a tela mostra quanto você economizaria se quitasse hoje as parcelas dos meses seguintes. É uma estimativa: usa a taxa anual de **Configurações** (padrão 10,58% ao ano, efetiva) e a data de hoje. A parcela do mês atual não entra, porque já está em aberto. Em compras no cartão, a parcela que cai na fatura ainda aberta também não entra, porque ela é paga pela fatura atual. Bancos podem calcular de outro jeito.
 
 ### Compras de terceiros (a receber)
@@ -73,10 +77,13 @@ A compra continua na fatura, porque ela está no cartão. A parte de terceiro sa
 
 Crie categorias como mercado, luz ou lazer. Cada lançamento pode ter mais de uma. Pessoas aparecem com a primeira letra maiúscula; categorias e recorrentes aparecem em minúsculas.
 
-- **Não soma no total:** marque para categorias que não devem entrar no total do mês. Lançamentos com a categoria **terceiro** ficam fora do total inteiro. Use essa categoria ou o pago por terceiro da fatura para o mesmo valor, nunca os dois.
+Cada cartão também é uma categoria, com o nome do cartão. A despesa de cada fatura entra nela, então a tela da categoria mostra quanto o cartão custou em cada mês. Na tela, as seções Pessoas, Recorrentes e Categorias ficam recolhidas, e os cartões aparecem numa seção própria, Cartões. Renomear o cartão renomeia a categoria dele. Excluir o cartão (sem vínculos) remove a categoria, se ela não tiver outros lançamentos. Na tela de Cartões, um ícone ao lado da situação da fatura leva ao detalhamento de cada cartão.
+
+- **Terceiros antigos:** lançamentos com a categoria **terceiro**, de versões anteriores, continuam fora do total. Para compras de terceiros use a importação da fatura ou o pago por terceiro da fatura, nunca os dois para o mesmo valor. Não há mais a opção de tirar uma categoria do total.
+- **A receber:** na tela de cada categoria ou pessoa, o cartão **A receber** soma os reembolsos do mês, em laranja, separado de Receitas. O gráfico mostra a mesma série.
 - **Ver lançamentos:** mostra tudo que tem aquela categoria no mês que está em exibição.
-- **Resumo dos meses:** o rótulo acima do gráfico soma receitas e despesas dos meses configurados (padrão 6), terminando no mês em exibição. O gráfico segue a mesma configuração.
-- **Editar:** muda o nome ou a regra de soma.
+- **Resumo dos meses:** o texto acima do gráfico soma receitas, despesas e a receber dos meses que o gráfico mostra. Ele bate com as barras. Os meses seguem a configuração de Configurações (padrão: 6 antes e 3 depois do mês em exibição).
+- **Editar:** muda o nome.
 - **Excluir:** remove a categoria dos lançamentos que a usavam. Os lançamentos continuam.
 
 Cada pessoa que deve ou paga algo vira uma categoria do tipo **pessoa**. Na tela de Categorias, ela mostra tudo o que deve a você. O pago por terceiro de uma fatura usa essa categoria automaticamente.
@@ -107,6 +114,8 @@ Ao salvar, o Início ganha:
 
 A tela de Cartões mostra só a sua parte no Início. Para ver ou mudar o total, o valor à mão e as compras, use **Editar fatura**. O líquido fica guardado na fatura para o histórico.
 
+O terceiro lançado à mão aparece com o nome, o mês e o cartão, por exemplo "Arlete · fatura dez/2026 · Nubank Raí". Esse é também o nome do reembolso no Início. As compras de cada fatura (Vencimento, Parcelada, Adiantada e Terceiros) ficam recolhidas, cada uma com a contagem e o total.
+
 No Início, os reembolsos formam um grupo próprio, em **laranja**, entre Receitas e Despesas, com o total "A receber (terceiros)" no resumo. Eles não entram no total de Receitas. Ele **não conta como receita**, nem no saldo nem no gráfico por categoria. A despesa da fatura já está descontada do que é de terceiro, então contar o reembolso de novo faria a conta errada. O reembolso só mostra o que falta receber. Quando a pessoa pagar, marque **Marcar recebido** no Início. Isso não muda o total do mês.
 
 Para corrigir valores, use **Editar fatura** em Cartões. Não é preciso lançar nada à mão no Início.
@@ -132,7 +141,7 @@ Pagamentos, estornos e créditos do CSV são ignorados. A prévia compara a soma
 
 Ao reimportar a mesma fatura, as compras já lançadas aparecem como "já lançada" e não são duplicadas. As compras que você desmarcou ficam como "ignorada antes" e não voltam como novas.
 
-Para mudar uma compra já lançada, use **Editar compras**, na fatura de **Cartões**: você muda o nome, quem paga (sua ou de terceiro) e as categorias, ou remove a compra. O Início é recalculado. Compras parceladas também se editam em **Editar fatura**: nome, de quem é (terceiro) e categorias mudam no plano e nas parcelas ainda não pagas. Parcelado de terceiro não volta a ser seu por aqui; para isso, exclua-o em Parcelados. O valor de cada compra vem do CSV e não muda na edição: se estiver errado, exclua a fatura (se não estiver paga) e importe de novo. Uma compra à vista removida não volta como nova numa reimportação do mesmo CSV.
+Para mudar uma compra já lançada, use **Editar compras**, na fatura de **Cartões**: você muda o nome, quem paga (sua ou de terceiro) e as categorias, ou remove a compra. O Início é recalculado. Compras parceladas também se editam em **Editar fatura**: nome, categorias e a parte de terceiro (o valor dele) mudam no plano e nas parcelas ainda não pagas, e valem para o parcelado inteiro, como em Parcelados. Para trocar quem paga numa compra dividida, remova a compra e lance de novo pela prévia. Remover um parcelado na fatura apaga o parcelado inteiro, incluindo a parte de terceiro; as parcelas já pagas ficam no histórico. Excluir um parcelado em Parcelados também tira as compras dele das faturas, e isso não é possível se a fatura estiver paga. Parcelado de terceiro não volta a ser seu por aqui; para isso, exclua-o em Parcelados. O valor de cada compra vem do CSV e não muda na edição: se estiver errado, exclua a fatura (se não estiver paga) e importe de novo. Uma compra à vista removida não volta como nova numa reimportação do mesmo CSV.
 
 ## Como evitar duplicados
 

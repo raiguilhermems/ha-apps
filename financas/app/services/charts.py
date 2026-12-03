@@ -49,35 +49,58 @@ def categoria_mensal(session: Session, tag_id: int, ref: str, antes: int = 6, de
     """Barras da categoria. Mesma regra do Início: 'futuro' e 'atual' para destacar os meses."""
     atual = current_month()
     meses = [add_months(ref, i) for i in range(-antes, depois + 1)]
-    receitas, despesas = [], []
+    receitas, despesas, a_receber = [], [], []
     for m in meses:
         start, end = month_bounds(m)
-        r = d = 0
+        r = d = v = 0
         for t in transactions_with_tag(session, tag_id, start, end):
-            if t.kind == "receita" and not t.reembolso:
+            if t.kind == "receita" and t.reembolso:
+                v += t.amount_cents  # a receber de terceiro (compra a receber)
+            elif t.kind == "receita":
                 r += t.amount_cents
             elif t.kind == "despesa":
                 d += t.amount_cents
         receitas.append(r / 100)
         despesas.append(d / 100)
+        a_receber.append(v / 100)
     return {
         "labels": [mes_curto(m) for m in meses],
         "receitas": receitas,
         "despesas": despesas,
+        "a_receber": a_receber,
         "futuro": [m > atual for m in meses],
         "atual": [m == atual for m in meses],
+    }
+
+
+def totais_grafico(g: dict) -> dict:
+    """Somas, em centavos, das barras que o gráfico mostra: o resumo do período tem que bater com elas."""
+    return {
+        "inicio": g["labels"][0],
+        "fim": g["labels"][-1],
+        "receitas": round(sum(g["receitas"]) * 100),
+        "despesas": round(sum(g["despesas"]) * 100),
+        "a_receber": round(sum(g.get("a_receber", [])) * 100),
     }
 
 
 def soma_categoria_periodo(session: Session, tag_id: int, ref: str, meses: int = 6) -> dict:
     """Soma de receitas e despesas da categoria nos `meses` meses terminando em `ref`."""
     mes_inicio = add_months(ref, -(meses - 1))
-    receitas = despesas = 0
+    receitas = despesas = a_receber = 0
     for i in range(meses):
         start, end = month_bounds(add_months(mes_inicio, i))
         for t in transactions_with_tag(session, tag_id, start, end):
-            if t.kind == "receita" and not t.reembolso:
+            if t.kind == "receita" and t.reembolso:
+                a_receber += t.amount_cents
+            elif t.kind == "receita":
                 receitas += t.amount_cents
             elif t.kind == "despesa":
                 despesas += t.amount_cents
-    return {"inicio": mes_inicio, "fim": ref, "receitas": receitas, "despesas": despesas}
+    return {
+        "inicio": mes_inicio,
+        "fim": ref,
+        "receitas": receitas,
+        "despesas": despesas,
+        "a_receber": a_receber,
+    }

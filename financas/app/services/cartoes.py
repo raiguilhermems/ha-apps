@@ -30,7 +30,7 @@ from app.models import (
     Transaction,
     TransactionTag,
 )
-from app.services.tags import PESSOA, parse_tags, reservar_categoria, set_tags
+from app.services.tags import CATEGORIA, PESSOA, parse_tags, reservar_categoria, set_tags
 from app.services.util import add_months, mes_curto, month_bounds, nome_proprio
 
 MES_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
@@ -80,11 +80,48 @@ def validar_novo(session: Session, nome: str, dia: int | None, fechamento: int |
     return nome
 
 
+def _nome_tag_cartao(nome: str) -> str:
+    nomes = parse_tags(nome)
+    return nomes[0] if nomes else nome.strip().lower()
+
+
+def tag_do_cartao(session: Session, nome: str) -> Tag:
+    """Categoria com o nome do cartão. Recebe a despesa de cada fatura, então o relatório mostra o cartão mês a mês."""
+    return reservar_categoria(session, _nome_tag_cartao(nome), CATEGORIA, set(), "o cartão")
+
+
+def nomes_exibidos_dos_cartoes(session: Session) -> dict[int, str]:
+    """Id da categoria do cartão -> nome do cartão como foi cadastrado (com maiúsculas)."""
+    tags = {t.name: t.id for t in session.exec(select(Tag)).all()}
+    cartoes = session.exec(select(Account).where(Account.type == "cartao")).all()
+    return {tags[_nome_tag_cartao(c.name)]: c.name for c in cartoes if _nome_tag_cartao(c.name) in tags}
+
+
+def tags_dos_cartoes(session: Session) -> dict[int, int]:
+    """Cartão (id) -> id da categoria com o nome dele, para os cartões que já têm categoria."""
+    tags = {t.name: t.id for t in session.exec(select(Tag)).all()}
+    cartoes = session.exec(select(Account).where(Account.type == "cartao")).all()
+    return {c.id: tags[_nome_tag_cartao(c.name)] for c in cartoes if _nome_tag_cartao(c.name) in tags}
+
+
+def _renomear_tag_do_cartao(session: Session, cartao: Account, nome_antigo: str) -> None:
+    tag_nova = tag_do_cartao(session, cartao.name)
+    tag_antiga = session.exec(select(Tag).where(Tag.name == _nome_tag_cartao(nome_antigo))).first()
+    for fat in session.exec(select(FaturaCartao).where(FaturaCartao.account_id == cartao.id)).all():
+        despesa = session.get(Transaction, fat.tx_despesa_id) if fat.tx_despesa_id else None
+        if despesa is not None:
+            set_tags(session, despesa, [tag_nova.name])
+    if tag_antiga is not None and tag_antiga.id != tag_nova.id and tag_antiga.kind == CATEGORIA:
+        if session.exec(select(TransactionTag).where(TransactionTag.tag_id == tag_antiga.id)).first() is None:
+            session.delete(tag_antiga)
+
+
 def criar(session: Session, nome: str, dia: int | None, fechamento: int | None = None) -> Account:
     nome = validar_novo(session, nome, dia, fechamento)
     cartao = Account(name=nome, type="cartao", dia_pagamento=dia, dia_fechamento=fechamento)
     session.add(cartao)
     session.flush()
+    tag_do_cartao(session, cartao.name)
     return cartao
 
 
@@ -95,10 +132,13 @@ def atualizar(
     outro = buscar_por_nome(session, nome)
     if outro and outro.id != cartao.id:
         raise ValueError(f"Já existe o cartão {outro.name}")
+    nome_antigo = cartao.name
     cartao.name = nome
     cartao.dia_pagamento = dia
     cartao.dia_fechamento = fechamento
     session.add(cartao)
+    session.flush()
+    _renomear_tag_do_cartao(session, cartao, nome_antigo)
 
 
 def vinculos(session: Session, cartao: Account) -> int:
@@ -119,7 +159,11 @@ def excluir(session: Session, cartao: Account) -> None:
         raise ValueError(
             "Este cartão tem parcelamentos, recorrentes ou faturas vinculados e não pode ser excluído"
         )
+    tag = session.exec(select(Tag).where(Tag.name == _nome_tag_cartao(cartao.name))).first()
     session.delete(cartao)
+    if tag is not None and tag.kind == CATEGORIA:
+        if session.exec(select(TransactionTag).where(TransactionTag.tag_id == tag.id)).first() is None:
+            session.delete(tag)
 
 
 def vencimento_fatura(ref: str, dia: int) -> date:
@@ -212,6 +256,7 @@ def resumo_fatura(session: Session, cartao: Account, ref: str) -> dict:
 
     fatura = buscar_fatura(session, cartao.id, ref)
     despesa = session.get(Transaction, fatura.tx_despesa_id) if fatura else None
+    previsto, pessoa_previsto = (0, "") if fatura is not None else terceiro_previsto(session, cartao, ref)
     itens = []
     reembolsos = []
     if fatura is not None:
@@ -245,7 +290,74 @@ def resumo_fatura(session: Session, cartao: Account, ref: str) -> dict:
         "pendentes_valor": sum(t.amount_cents for t in pendentes)
         if despesa is not None and despesa.status == "pendente"
         else 0,
+        "secoes": secoes_da_fatura(session, fatura, itens) if fatura is not None else {},
+        "parcelas": {it.id: _texto_parcela(it) for it in itens},
+        "terceiro_previsto": previsto,
+        "pessoa_previsto": pessoa_previsto,
     }
+
+
+_PARCELA_RE = re.compile(r"Parcela\s+(\d+)\s*/\s*(\d+)", re.IGNORECASE)
+
+
+def _texto_parcela(item: FaturaItem) -> str:
+    """Número da parcela como veio no CSV ("3/10"), ou vazio se a compra não é parcelada."""
+    achado = _PARCELA_RE.search(item.nome_original or "")
+    return f"{achado.group(1)}/{achado.group(2)}" if achado else ""
+
+
+def _adiantada(session: Session, item: FaturaItem, referencia: str) -> bool:
+    """Parcela de compra parcelada que não é a do mês da fatura (foi adiantada)."""
+    if item.kind != "parcelado" or not item.plan_id:
+        return False
+    m = _PARCELA_RE.search(item.nome_original or "")
+    plano = session.get(InstallmentPlan, item.plan_id)
+    if m is None or plano is None:
+        return False
+    ya, ma = map(int, plano.first_due_month.split("-"))
+    yb, mb = map(int, referencia.split("-"))
+    do_mes = (yb - ya) * 12 + (mb - ma) + 1
+    return int(m.group(1)) != do_mes
+
+
+def secoes_da_fatura(session: Session, fatura: FaturaCartao, itens: list[FaturaItem]) -> dict[str, list[FaturaItem]]:
+    """Itens da fatura por seção: vencimento, parcelada, adiantada e terceiro.
+
+    Tudo que é de terceiro (à vista, parcelado ou lançado à mão) fica na seção Terceiro, que
+    mostra quem paga. As outras seções são só das compras suas.
+    """
+    secoes: dict[str, list[FaturaItem]] = {"vencimento": [], "parcelada": [], "adiantada": [], "terceiro": []}
+    for it in itens:
+        if it.destino == "terceiro":
+            secoes["terceiro"].append(it)
+        elif it.kind in ("vencimento", "manual"):
+            secoes["vencimento"].append(it)
+        elif _adiantada(session, it, fatura.referencia):
+            secoes["adiantada"].append(it)
+        else:
+            secoes["parcelada"].append(it)
+    return secoes
+
+
+def terceiro_previsto(session: Session, cartao: Account, ref: str) -> tuple[int, str]:
+    """Parcelas a receber de terceiros que caem neste cartão no mês ref, e quem paga.
+
+    Usado antes da fatura existir: sem fatura não há itens de terceiro para somar.
+    """
+    linhas = session.exec(
+        select(Transaction, InstallmentPlan)
+        .join(InstallmentPlan, Transaction.installment_plan_id == InstallmentPlan.id)
+        .where(InstallmentPlan.tipo == "receber", InstallmentPlan.cartao_origem_id == cartao.id)
+    ).all()
+    total = 0
+    pessoas: list[str] = []
+    for tx, plano in linhas:
+        if tx.due_date.strftime("%Y-%m") != ref:
+            continue
+        total += tx.amount_cents
+        if plano.pessoa and plano.pessoa not in pessoas:
+            pessoas.append(plano.pessoa)
+    return total, ", ".join(pessoas)
 
 
 def _apagar_tx(session: Session, tx: Transaction) -> None:
@@ -287,6 +399,7 @@ def garantir_fatura(session: Session, cartao: Account, ref: str, total_cents: in
         )
         session.add(despesa)
         session.flush()
+        set_tags(session, despesa, [tag_do_cartao(session, cartao.name).name])
         fatura = FaturaCartao(
             account_id=cartao.id, referencia=ref, total_cents=total_cents, tx_despesa_id=despesa.id
         )
@@ -320,50 +433,60 @@ def recalcular(session: Session, cartao: Account, fatura: FaturaCartao) -> None:
     despesa.amount_cents = liquido
     despesa.due_date = venc
     session.add(despesa)
+    set_tags(session, despesa, [tag_do_cartao(session, cartao.name).name])
 
-    # Um reembolso por pessoa, no vencimento da fatura (compras à vista e lançamentos manuais)
-    grupos: dict[str, int] = {}
-    for i in itens:
-        if i.destino == "terceiro" and i.kind in TIPOS_REEMBOLSO:
-            grupos[i.pessoa] = grupos.get(i.pessoa, 0) + i.valor_cents
+    # Um reembolso por compra de terceiro (à vista e lançamentos manuais), no vencimento da fatura.
+    # Cada um aparece no Início com o nome da compra, para saber o que é cada valor.
+    desejados = [
+        (
+            i.pessoa,
+            i.descricao
+            if i.kind == "manual"  # já traz nome, mês e cartão
+            else (
+                f"{nome_proprio(i.pessoa)} · {i.descricao}"
+                + (f" · {i.data_compra.strftime('%d/%m/%Y')}" if i.data_compra else "")
+            ),
+            i.valor_cents,
+        )
+        for i in itens
+        if i.destino == "terceiro" and i.kind in TIPOS_REEMBOLSO and i.valor_cents > 0
+    ]
 
-    existentes: dict[str, Transaction] = {}
-    for tx in session.exec(select(Transaction).where(Transaction.fatura_id == fatura.id)).all():
-        existentes[_pessoa_da_tx(session, tx)] = tx
+    atuais = list(session.exec(select(Transaction).where(Transaction.fatura_id == fatura.id)).all())
     if fatura.tx_receita_id:
         legado = session.get(Transaction, fatura.tx_receita_id)
-        if legado is not None and legado.id not in {t.id for t in existentes.values()}:
-            existentes.setdefault(_pessoa_da_tx(session, legado), legado)
+        if legado is not None and legado.id not in {t.id for t in atuais}:
+            atuais.append(legado)
 
-    for pessoa, valor in grupos.items():
-        tx = existentes.pop(pessoa, None)
-        if tx is None:
-            tx = Transaction(description="", amount_cents=0, due_date=venc, kind="receita")
-        elif tx.status == "pago" and tx.amount_cents != valor:
+    if any(tx.status == "pago" for tx in atuais):
+        # Com recebimento marcado, só dá para deixar como está: mudar os reembolsos exige desfazer antes
+        if sorted((tx.description, tx.amount_cents) for tx in atuais) != sorted(
+            (d, v) for _, d, v in desejados
+        ):
             raise ValueError(
-                f"{nome_proprio(pessoa)} já pagou. Desfaça o recebimento no Início antes de mudar o valor"
+                "Já há um recebimento marcado nesta fatura. Desfaça-o no Início antes de mudar as compras de terceiro"
             )
-        tx.description = f"{nome_proprio(pessoa)} · Fatura {cartao.name} · {mes_curto(fatura.referencia)}"
-        tx.amount_cents = valor
-        tx.due_date = venc
-        tx.kind = "receita"
-        tx.reembolso = True
-        tx.fatura_id = fatura.id
-        tx.account_id = None
-        session.add(tx)
+    else:
+        for tx in atuais:
+            _apagar_tx(session, tx)
         session.flush()
-        set_tags(session, tx, [pessoa])
-
-    for tx in existentes.values():
-        if tx.status == "pago":
-            raise ValueError(
-                "Já há um recebimento marcado nesta fatura. Desfaça-o no Início antes de tirar o reembolso"
+        for pessoa, descricao, valor in desejados:
+            tx = Transaction(
+                description=descricao,
+                amount_cents=valor,
+                due_date=venc,
+                kind="receita",
+                reembolso=True,
+                fatura_id=fatura.id,
+                account_id=None,
             )
-        _apagar_tx(session, tx)
+            session.add(tx)
+            session.flush()
+            set_tags(session, tx, [pessoa])
 
     fatura.terceiro_cents = terceiro
     fatura.liquido_cents = liquido
-    fatura.pessoa = ", ".join(sorted(grupos))
+    fatura.pessoa = ", ".join(sorted({pessoa for pessoa, _, _ in desejados}))
     fatura.tx_receita_id = None
     session.add(fatura)
     session.flush()
@@ -386,7 +509,7 @@ def lancar_fatura(
         raise ValueError("O valor pago por terceiro deve ficar entre zero e o total da fatura")
     nome = _nome_unico(pessoa) if terceiro_cents > 0 else ""
     if terceiro_cents > 0 and not nome:
-        raise ValueError("Informe o nome de quem pagou por terceiro")
+        raise ValueError("Informe, em 'Quem pagou (à mão)', o nome de quem pagou por terceiro")
 
     fatura = garantir_fatura(session, cartao, ref, total_cents)
     for item in session.exec(
@@ -399,7 +522,7 @@ def lancar_fatura(
             FaturaItem(
                 fatura_id=fatura.id,
                 kind="manual",
-                descricao="Pago por terceiro (lançado à mão)",
+                descricao=f"{nome_proprio(nome)} · fatura {mes_curto(ref)} · {cartao.name}",
                 valor_cents=terceiro_cents,
                 destino="terceiro",
                 pessoa=tag_pessoa(session, nome),
@@ -426,8 +549,11 @@ def editar_item(
     destino: str,
     pessoa: str,
     categorias: str,
+    dividido: int = 0,
 ) -> None:
     """Muda o nome, quem paga e as categorias de uma compra da fatura. Recalcula a fatura.
+
+    Parcelado com valor de terceiro (dividido): só a parte dele é de terceiro; o resto segue sua.
 
     Parcelado também: a mudança vai para o plano, que atualiza as parcelas pendentes.
     O valor da compra vem do CSV e não muda aqui.
@@ -440,7 +566,7 @@ def editar_item(
         raise ValueError("Destino inválido")
     nome_pessoa = _nome_unico(pessoa) if destino == "terceiro" else ""
     if item.kind == "parcelado":
-        _editar_parcelado(session, cartao, item, descricao, destino, nome_pessoa, categorias)
+        _editar_parcelado(session, cartao, item, descricao, destino, nome_pessoa, categorias, dividido)
     else:
         item.descricao = descricao
         item.destino = destino
@@ -459,6 +585,7 @@ def _editar_parcelado(
     destino: str,
     nome_pessoa: str,
     categorias: str,
+    dividido: int = 0,
 ) -> None:
     """Parcelado editado na fatura: vai para o plano, e as parcelas pendentes acompanham."""
     # Import local: parcelados já importa este módulo
@@ -468,12 +595,67 @@ def _editar_parcelado(
     if plano is None:
         raise ValueError("Parcelado não encontrado")
     categorias = " ".join(categorias.split())
+    if plano.dividido_cents:
+        # Compra com parte de terceiro: nome e categorias mudam aqui; quem paga e a parte, em Parcelados
+        mudou_destino = destino != item.destino
+        mudou_pessoa = destino == "terceiro" and nome_pessoa.strip().lower() != (item.pessoa or "").lower()
+        if mudou_destino or mudou_pessoa:
+            raise ValueError("Compra com parte de terceiro: quem paga e a parte mudam em Parcelados")
+        if dividido and dividido != plano.dividido_cents:
+            # Nova parte de terceiro: vale para o parcelado inteiro, como em Parcelados
+            from app.services.parcelados import editar_divisao
+
+            afetadas = editar_divisao(
+                session, plano, descricao, plano.installment_cents, dividido, plano.due_day, categorias
+            )
+            for fid in sorted(afetadas - {item.fatura_id}):
+                outra = session.get(FaturaCartao, fid)
+                recalcular(session, session.get(Account, outra.account_id), outra)
+        else:
+            update_plan(session, plano, descricao, plano.installment_cents, plano.due_day, categorias)
+            for twin in session.exec(select(InstallmentPlan).where(InstallmentPlan.dividido_de_id == plano.id)).all():
+                update_plan(session, twin, descricao, twin.installment_cents, twin.due_day, categorias)
+        item.descricao = descricao
+        item.categorias = categorias
+        session.add(item)
+        return
+    if destino == "terceiro" and dividido and plano.tipo == "pagar" and dividido < plano.installment_cents:
+        # Só a parte dele: a parcela continua sendo sua, e a parte vira uma linha de terceiro
+        from app.services.parcelados import criar_divisao
+
+        m = _PARCELA_RE.search(item.nome_original or "")
+        if m is None:
+            raise ValueError("Não consegui achar o número da parcela desta compra")
+        criar_divisao(session, plano, dividido, nome_pessoa, int(m.group(1)), categorias)
+        update_plan(session, plano, descricao, plano.installment_cents, plano.due_day, categorias)
+        item.valor_cents -= dividido
+        item.descricao = descricao
+        item.destino = "sua"
+        item.pessoa = ""
+        item.categorias = categorias
+        session.add(item)
+        session.add(
+            FaturaItem(
+                fatura_id=item.fatura_id,
+                kind=item.kind,
+                descricao=descricao,
+                valor_cents=dividido,
+                destino="terceiro",
+                pessoa=tag_pessoa(session, nome_pessoa),
+                categorias=categorias,
+                plan_id=plano.id,
+                data_compra=item.data_compra,
+                nome_original=item.nome_original,
+            )
+        )
+        return
     if destino == "terceiro":
         if not nome_pessoa:
             raise ValueError("Informe o nome de quem vai pagar")
         if plano.tipo == "pagar":
             # Vira a receber: as parcelas pendentes do cartão saem e as de terceiro entram
             converter_para_receber(session, plano, nome_pessoa, cartao.id, plano.parcela_inicial, categorias)
+            plano.desde_fatura = True
         else:
             plano.pessoa = nome_pessoa
             session.add(plano)
@@ -497,7 +679,12 @@ def excluir_item(session: Session, cartao: Account, fatura: FaturaCartao, item_i
     """
     item = _item_da_fatura(session, fatura, item_id)
     if item.kind == "parcelado":
-        raise ValueError("Parcelado não sai da fatura por aqui. Exclua-o em Parcelados")
+        # Parcelado sai inteiro, como em Parcelados: as outras parcelas e a parte de terceiro também
+        plano = session.get(InstallmentPlan, item.plan_id) if item.plan_id else None
+        if plano is None:
+            raise ValueError("Parcelado não encontrado")
+        apagar_parcelado(session, plano)
+        return
     if item.kind == "vencimento" and item.data_compra is not None:
         ja_ignorada = session.exec(
             select(ImportacaoIgnorada).where(
@@ -523,6 +710,34 @@ def excluir_item(session: Session, cartao: Account, fatura: FaturaCartao, item_i
     recalcular(session, cartao, fatura)
 
 
+def apagar_parcelado(session: Session, plano: InstallmentPlan) -> None:
+    """Apaga o parcelado (e a parte de terceiro dele) e tira as compras dele das faturas.
+
+    As faturas afetadas são recalculadas. Se alguma já estiver paga, nada é apagado.
+    """
+    from app.services.parcelados import delete_plan
+
+    ids = [plano.id] + [
+        t.id for t in session.exec(select(InstallmentPlan).where(InstallmentPlan.dividido_de_id == plano.id)).all()
+    ]
+    itens = session.exec(select(FaturaItem).where(FaturaItem.plan_id.in_(ids))).all()
+    faturas: dict[int, FaturaCartao] = {}
+    for i in itens:
+        if i.fatura_id not in faturas:
+            faturas[i.fatura_id] = session.get(FaturaCartao, i.fatura_id)
+    for fat in faturas.values():
+        despesa = session.get(Transaction, fat.tx_despesa_id) if fat.tx_despesa_id else None
+        if despesa is not None and despesa.status == "pago":
+            raise ValueError("A fatura desta compra já está paga. Desfaça o pagamento em Cartões antes de excluir")
+    for i in itens:
+        session.delete(i)
+    session.flush()
+    delete_plan(session, plano)
+    session.flush()
+    for fat in faturas.values():
+        recalcular(session, session.get(Account, fat.account_id), fat)
+
+
 def renomear_pessoa_nas_faturas(session: Session, antigo: str, novo: str) -> None:
     """Troca o nome de uma pessoa nas compras das faturas e recalcula os reembolsos.
 
@@ -545,16 +760,34 @@ def renomear_pessoa_nas_faturas(session: Session, antigo: str, novo: str) -> Non
 def aplicar_edicoes(session: Session, cartao: Account, fatura: FaturaCartao, alteracoes: list[dict]) -> None:
     """Aplica de uma vez as mudanças da tela de edição. Se uma falhar, nada é gravado."""
     for a in alteracoes:
+        # Parte de compra dividida já saiu junto com a outra (ou com o parcelado): nada a fazer
+        if session.exec(select(FaturaItem.id).where(FaturaItem.id == a["id"])).first() is None:
+            continue
         if a["remover"]:
             excluir_item(session, cartao, fatura, a["id"])
         else:
             editar_item(
-                session, cartao, fatura, a["id"], a["descricao"], a["destino"], a["pessoa"], a["categorias"]
+                session,
+                cartao,
+                fatura,
+                a["id"],
+                a["descricao"],
+                a["destino"],
+                a["pessoa"],
+                a["categorias"],
+                a.get("dividido", 0),
             )
 
 
 def excluir_fatura(session: Session, fatura: FaturaCartao) -> None:
-    """Remove a fatura, as compras dela e os lançamentos do Início. Só se nada estiver pago."""
+    """Remove a fatura, as compras dela, os lançamentos do Início e os parcelados que ela criou.
+
+    Parcelado criado pela importação desta fatura sai junto, se nenhuma parcela dele (nem da parte
+    de terceiro) estiver paga e se nenhuma outra fatura usar a compra. Compra que já existia antes
+    da fatura continua em Parcelados.
+    """
+    from app.services.parcelados import delete_plan
+
     despesa = session.get(Transaction, fatura.tx_despesa_id)
     reembolsos = list(session.exec(select(Transaction).where(Transaction.fatura_id == fatura.id)).all())
     legado = session.get(Transaction, fatura.tx_receita_id) if fatura.tx_receita_id else None
@@ -565,13 +798,70 @@ def excluir_fatura(session: Session, fatura: FaturaCartao) -> None:
     if any(r.status == "pago" for r in reembolsos):
         raise ValueError("Desfaça o recebimento dos reembolsos desta fatura antes de excluí-la")
 
+    planos = list(
+        session.exec(select(InstallmentPlan).where(InstallmentPlan.fatura_origem_id == fatura.id)).all()
+    )
+    for plano in planos:
+        grupo = [plano, *session.exec(select(InstallmentPlan).where(InstallmentPlan.dividido_de_id == plano.id)).all()]
+        ids = [p.id for p in grupo]
+        paga = session.exec(
+            select(Transaction.id).where(Transaction.installment_plan_id.in_(ids), Transaction.status == "pago")
+        ).first()
+        if paga is not None:
+            raise ValueError(
+                f"{plano.description}: há parcelas já pagas. Desfaça o pagamento delas em Parcelados antes de excluir a fatura"
+            )
+
     for item in session.exec(select(FaturaItem).where(FaturaItem.fatura_id == fatura.id)).all():
         session.delete(item)
+    session.flush()
+    for plano in planos:
+        usada_em_outra = session.exec(select(FaturaItem.id).where(FaturaItem.plan_id == plano.id)).first()
+        if usada_em_outra is not None:
+            # Outra fatura usa a compra: ela fica, só deixa de ser "criada" por esta fatura
+            plano.fatura_origem_id = None
+            session.add(plano)
+        else:
+            delete_plan(session, plano)
     session.delete(fatura)
     session.flush()
     for tx in [despesa, *reembolsos]:
         if tx is not None:
             _apagar_tx(session, tx)
+
+
+def pares_divididos(session: Session, fatura: FaturaCartao) -> dict[int, int]:
+    """Compras divididas com terceiro: a linha sua e a de terceiro, que formam uma compra só.
+
+    Duas linhas com o mesmo nome, data e plano, uma "sua" e uma "terceiro". Devolve id -> id da outra.
+    """
+    itens = session.exec(select(FaturaItem).where(FaturaItem.fatura_id == fatura.id)).all()
+    grupos: dict[tuple, list] = {}
+    for it in itens:
+        grupos.setdefault((it.kind, it.plan_id, it.nome_original, it.data_compra), []).append(it)
+    pares: dict[int, int] = {}
+    for grupo in grupos.values():
+        if len(grupo) == 2 and {i.destino for i in grupo} == {"sua", "terceiro"}:
+            a, b = grupo
+            pares[a.id], pares[b.id] = b.id, a.id
+    return pares
+
+
+def grupos_da_tela(session: Session, fatura: FaturaCartao, linhas: list) -> dict[str, list]:
+    """Compras da tela de edição, agrupadas como na prévia: parcelados, adiantadas e à vista.
+
+    Dentro de cada grupo, as partes de uma compra dividida ficam juntas.
+    """
+    grupos: dict[str, list] = {"parcelados": [], "adiantadas": [], "avista": []}
+    ordenadas = sorted(linhas, key=lambda l: (str(l.data_compra), l.nome_original or "", l.id))
+    for it in ordenadas:
+        if it.kind != "parcelado":
+            grupos["avista"].append(it)
+        elif _adiantada(session, it, fatura.referencia):
+            grupos["adiantadas"].append(it)
+        else:
+            grupos["parcelados"].append(it)
+    return grupos
 
 
 def quitar_mes_do_cartao(session: Session, cartao_id: int, ref: str) -> int:
@@ -584,6 +874,29 @@ def quitar_mes_do_cartao(session: Session, cartao_id: int, ref: str) -> int:
         session.add(t)
     session.flush()
     return len(txs)
+
+
+def quitar_adiantadas_da_fatura(session: Session, fatura: FaturaCartao) -> int:
+    """Marca como pagas as parcelas adiantadas desta fatura (quando a fatura é paga)."""
+    from app.services.parcelados import garantir_parcela
+
+    hoje = date.today()
+    quitadas = 0
+    for item in session.exec(select(FaturaItem).where(FaturaItem.fatura_id == fatura.id)).all():
+        if not _adiantada(session, item, fatura.referencia):
+            continue
+        plano = session.get(InstallmentPlan, item.plan_id)
+        if plano.tipo != "pagar":
+            continue
+        n = int(_PARCELA_RE.search(item.nome_original or "").group(1))
+        tx = garantir_parcela(session, plano, n)
+        if tx is not None and tx.status != "pago":
+            tx.status = "pago"
+            tx.paid_date = hoje
+            session.add(tx)
+            quitadas += 1
+    session.flush()
+    return quitadas
 
 
 def alternar_pagamento(session: Session, tx: Transaction) -> None:
@@ -599,6 +912,7 @@ def alternar_pagamento(session: Session, tx: Transaction) -> None:
         fatura = fatura_de_transacao(session, tx)
         if fatura is not None and tx.id == fatura.tx_despesa_id:
             quitar_mes_do_cartao(session, fatura.account_id, fatura.referencia)
+            quitar_adiantadas_da_fatura(session, fatura)
     else:
         tx.status = "pendente"
         tx.paid_date = None

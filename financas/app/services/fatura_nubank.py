@@ -112,3 +112,96 @@ def ler_fatura(conteudo: bytes) -> list[LinhaFatura]:
 def ler_fatura_completa(conteudo: bytes) -> list[LinhaFatura]:
     """Todas as compras da fatura, parceladas e à vista. Pagamentos, estornos e créditos saem."""
     return _ler(conteudo, so_parcelados=False)
+
+
+DESCONTO_RE = re.compile(r"^desconto\s+antecipa[cç][aã]o\s+", re.IGNORECASE)
+
+
+@dataclass
+class DescontoLinha:
+    data: date
+    nome_original: str  # título como vem no CSV
+    nome: str  # estabelecimento, sem o prefixo "Desconto Antecipação"
+    valor_cents: int  # quanto foi descontado (sempre positivo)
+
+
+ESTORNO_RE = re.compile(r"^estorno\b", re.IGNORECASE)
+ESTORNO_DE_RE = re.compile(r"^estorno\s+de\s+[\"“]?(.+?)[\"”]?\s*(\(.*\))?\s*$", re.IGNORECASE)
+
+
+@dataclass
+class EstornoLinha:
+    data: date
+    nome_original: str  # título como vem no CSV
+    nome: str  # estabelecimento da compra estornada, sem "Estorno de", aspas e "(loja)"
+    valor_cents: int  # valor devolvido, em positivo
+
+
+def ler_estornos(conteudo: bytes) -> list[EstornoLinha]:
+    """Estornos do CSV. Só para conhecimento: não viram compra nem entram na importação."""
+    texto = decodifica(conteudo)
+    primeira = texto.splitlines()[0] if texto.strip() else ""
+    separador = ";" if primeira.count(";") > primeira.count(",") else ","
+    leitor = csv.DictReader(io.StringIO(texto), delimiter=separador)
+    colunas = {c.strip().lower(): c for c in (leitor.fieldnames or [])}
+    if not {"date", "title", "amount"} <= set(colunas):
+        raise ValueError("CSV sem as colunas date, title e amount")
+
+    saida: list[EstornoLinha] = []
+    for row in leitor:
+        titulo = (row[colunas["title"]] or "").strip()
+        if not ESTORNO_RE.match(titulo):
+            continue
+        texto_valor = (row[colunas["amount"]] or "").strip()
+        if not texto_valor:
+            continue
+        valor = abs(valor_para_centavos(texto_valor))
+        if valor <= 0:
+            continue
+        m = ESTORNO_DE_RE.match(titulo)
+        nome = limpa_nome(m.group(1)) if m else limpa_nome(titulo)
+        saida.append(
+            EstornoLinha(
+                data=data_iso(row[colunas["date"]]),
+                nome_original=titulo,
+                nome=nome,
+                valor_cents=valor,
+            )
+        )
+    return saida
+
+
+def ler_descontos(conteudo: bytes) -> list[DescontoLinha]:
+    """Descontos por antecipação do CSV: uma linha por estabelecimento, com a soma do desconto.
+
+    Vêm com valor negativo no arquivo; aqui saem em positivo. ler_fatura_completa ignora essas linhas.
+    """
+    texto = decodifica(conteudo)
+    primeira = texto.splitlines()[0] if texto.strip() else ""
+    separador = ";" if primeira.count(";") > primeira.count(",") else ","
+    leitor = csv.DictReader(io.StringIO(texto), delimiter=separador)
+    colunas = {c.strip().lower(): c for c in (leitor.fieldnames or [])}
+    if not {"date", "title", "amount"} <= set(colunas):
+        raise ValueError("CSV sem as colunas date, title e amount")
+
+    saida: list[DescontoLinha] = []
+    for row in leitor:
+        titulo = (row[colunas["title"]] or "").strip()
+        m = DESCONTO_RE.match(titulo)
+        if not m:
+            continue
+        texto_valor = (row[colunas["amount"]] or "").strip()
+        if not texto_valor:
+            continue
+        valor = abs(valor_para_centavos(texto_valor))
+        if valor <= 0:
+            continue
+        saida.append(
+            DescontoLinha(
+                data=data_iso(row[colunas["date"]]),
+                nome_original=titulo,
+                nome=limpa_nome(titulo[m.end():]),
+                valor_cents=valor,
+            )
+        )
+    return saida

@@ -1,3 +1,5 @@
+<p align="center"><img src="financas/icon.png" alt="Ícone do FinHome" width="96"></p>
+
 # FinHome
 
 Controle financeiro pessoal para o Home Assistant. Roda como add-on, guarda os dados localmente em SQLite e abre pelo painel lateral do Home Assistant.
@@ -11,6 +13,8 @@ Controle financeiro pessoal para o Home Assistant. Roda como add-on, guarda os d
 - Importação da fatura do Nubank (CSV), com prévia antes de gravar
 - Cartões com vencimento e fechamento da fatura, com lançamento da fatura e quitação das parcelas do cartão
 - Categorias com relatório mensal
+- Cartões como categorias, com o valor da fatura mês a mês
+- Início com Receitas, Despesas e Terceiros (a receber) em seções recolhíveis
 - Investimentos com histórico e gráfico de evolução
 - Backup e importação do banco pela própria interface
 

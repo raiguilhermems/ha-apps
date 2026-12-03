@@ -3,7 +3,7 @@
 Regras:
 - Lançamentos entram pela data de vencimento.
 - Despesa entra pelo valor total. O campo Terceiros saiu do Início; valores antigos ficam só no banco.
-- Lançamentos com tag que não soma ao total ficam de fora.
+- Só a categoria 'terceiro' antiga fica de fora (dados de antes das compras a receber).
 - Lançamentos ligados a uma conta do tipo cartão ficam de fora do total.
 """
 
@@ -20,8 +20,8 @@ def card_account_ids(session: Session) -> set[int]:
 
 
 def excluded_transaction_ids(session: Session) -> set[int]:
-    """Lançamentos com tag que não soma ao total."""
-    tag_ids = session.exec(select(Tag.id).where(Tag.excludes_from_total.is_(True))).all()
+    """Lançamentos da categoria 'terceiro' antiga, que ficam fora do total."""
+    tag_ids = session.exec(select(Tag.id).where(Tag.name == "terceiro")).all()
     if not tag_ids:
         return set()
     return set(

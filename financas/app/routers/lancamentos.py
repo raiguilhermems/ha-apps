@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 
 from app.db import get_session
 from app.models import Account, FaturaCartao, Transaction, TransactionTag
-from app.services.cartoes import alternar_pagamento, fatura_de_transacao
+from app.services.cartoes import alternar_pagamento, fatura_de_transacao, nomes_exibidos_dos_cartoes
 from app.services.charts import receitas_despesas_mensal
 from app.services.edit import update_transaction
 from app.services.recurring import generate_all
@@ -106,6 +106,7 @@ def home(
             "reembolsos_total": reembolsos_total,
             "tag_map": tags_com_id_by_tx(session, [t.id for t in txs]),
             "fatura_map": _mapa_faturas(session),
+            "nomes_cartao": nomes_exibidos_dos_cartoes(session),
             "atrasados": overdue_items(session),
             "antes": antes,
             "grafico": receitas_despesas_mensal(session, ref, antes, depois),
