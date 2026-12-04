@@ -231,6 +231,9 @@ def schedule_summaries(session: Session) -> dict:
 
         # Em "receber", as parcelas antes da inicial contam como já recebidas
         inicio = p.parcela_inicial if receber else 1
+        # Parte de terceiro por parcela (só em plano seu dividido). A parcela cheia é o que o banco cobra.
+        de_terceiro = 0 if receber else p.dividido_cents
+        parte_sua = p.installment_cents - de_terceiro
         rows = []
         pagas = inicio - 1
         saldo = 0
@@ -255,13 +258,15 @@ def schedule_summaries(session: Session) -> dict:
             if status in ("pago", "passada"):
                 pagas += 1
             else:
-                saldo += p.installment_cents
+                # Saldo e somatório só contam a sua parte; a parcela cheia continua na linha
+                saldo += parte_sua
 
             rows.append({
                 "n": n,
                 "mes": m,
                 "vencimento": vencimento,
-                "valor": p.installment_cents,
+                "valor": parte_sua,
+                "valor_total": p.installment_cents,
                 "status": status,
                 "tx_id": tx_id,
             })
@@ -273,7 +278,7 @@ def schedule_summaries(session: Session) -> dict:
             # A parcela que já está na fatura aberta do cartão não tem desconto
             aberta = mes_da_fatura_aberta(session, p, rows, today)
             desconto = desconto_antecipacao(
-                [(r["vencimento"], r["valor"]) for r in rows
+                [(r["vencimento"], r["valor_total"]) for r in rows
                  if r["status"] == "pendente" and r["mes"] > base and r["mes"] != aberta],
                 today,
                 taxa,
@@ -320,7 +325,10 @@ def schedule_summaries(session: Session) -> dict:
                 if not (receber and n == _nome_pessoa(p.pessoa))
             ],
             "forma_label": forma_label,
-            "parcela": p.installment_cents,
+            "parcela": parte_sua,
+            "parcela_total": p.installment_cents,
+            "de_terceiro": de_terceiro,
+            "parte_sua": parte_sua,
             "total": p.installments_total,
             "pagas": pagas,
             "restantes": restantes,

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.1 — 03/12/2026
+
+- Parcelado com parte de terceiro: parcelas, valor por mês, saldo e somatório "Saldo a pagar" mostram só a sua parte, inclusive o valor de cada linha; a descrição mostra a parcela cheia e o valor de terceiro. O desconto por antecipação continua sobre a parcela cheia.
+
 ## 2026.12.0 — 03/12/2026
 
 - Parcelados: a parte de terceiro de uma compra dividida pode ser editada em **Parcelados** e em **Editar fatura**. A mudança vale para o parcelado inteiro.

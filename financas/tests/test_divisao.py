@@ -9,7 +9,7 @@ from app.models import Account, FaturaCartao, FaturaItem, InstallmentPlan, Trans
 from app.services.cartoes import terceiro_previsto
 from app.services.fatura_nubank import ler_descontos, ler_fatura_completa
 from app.services.importacao import _dividido_do_grupo, gravar, montar_previa, sem_pessoa
-from app.services.parcelados import converter_para_receber, delete_plan
+from app.services.parcelados import converter_para_receber, delete_plan, schedule_summaries
 from app.services.util import current_month
 
 VENC = date.fromisoformat(current_month() + "-10")
@@ -556,3 +556,29 @@ def test_fatura_fica_na_categoria_do_cartao(session):
         for l in session.exec(select(TransactionTag).where(TransactionTag.transaction_id == despesa.id)).all()
     ]
     assert nomes == ["nubank"]
+
+
+def test_saldo_do_parcelado_dividido_conta_so_a_sua_parte(session):
+    # Parcela cheia de 300,00 com 100,00 de terceiro: o saldo seu usa 200,00 por parcela,
+    # mas as linhas continuam com a parcela cheia (o que o banco cobra)
+    csv = fatura(linha("Loja Teste - Parcela 3/10", "300,00"))
+    gravar(session, "Nubank", VENC, itens_da_previa(session, csv, dividido=10000, pessoa="Ana"), total_cents=TOTAL)
+
+    resumo = schedule_summaries(session)
+    plano = next(p for p in resumo["plans"] if p["tipo"] == "pagar")
+    assert plano["parcela"] == 20000 and plano["parcela_total"] == 30000
+    assert plano["de_terceiro"] == 10000 and plano["parte_sua"] == 20000
+    assert all(r["valor"] == 20000 and r["valor_total"] == 30000 for r in plano["rows"])
+    pendentes = sum(1 for r in plano["rows"] if r["status"] not in ("pago", "passada"))
+    assert plano["saldo"] == pendentes * 20000
+    assert resumo["saldo_total"] == pendentes * 20000
+
+
+def test_compra_sem_terceiro_mantem_saldo_cheio(session):
+    csv = fatura(linha("Loja Teste - Parcela 3/10", "300,00"))
+    gravar(session, "Nubank", VENC, itens_da_previa(session, csv), total_cents=TOTAL)
+
+    plano = next(p for p in schedule_summaries(session)["plans"] if p["tipo"] == "pagar")
+    assert plano["de_terceiro"] == 0 and plano["parte_sua"] == 30000
+    pendentes = sum(1 for r in plano["rows"] if r["status"] not in ("pago", "passada"))
+    assert plano["saldo"] == pendentes * 30000

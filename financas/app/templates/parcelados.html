@@ -27,11 +27,11 @@
       </div>
       <p>
         {% if receber and plan.pessoa_tag_id %}<a class="pill reembolso" href="{{ base() }}/categorias/{{ plan.pessoa_tag_id }}">{{ plan.forma_label }}</a>{% else %}<span class="pill{{ ' reembolso' if receber }}">{{ plan.forma_label }}</span>{% endif %}
-        <span class="pill">{{ plan.parcela | brl }} por mês</span>
+        <span class="pill">{{ plan.parcela | brl }} por mês{% if plan.de_terceiro %} · parcela de {{ plan.parcela_total | brl }}, {{ plan.de_terceiro | brl }} de terceiro{% endif %}</span>
         {% for c in plan.categorias %}{{ m.cat_pill(c.id, c.nome, c.kind) }}{% endfor %}
         {% if plan.concluido %}<span class="pill ok">Concluído</span>{% endif %}
       </p>
-      <p class="aviso">{{ plan.pagas }} de {{ plan.total }} {{ 'recebidas' if receber else 'pagas' }} · restam {{ plan.restantes }} · saldo {{ plan.saldo | brl }}{% if not receber and plan.desconto > 0 %} · desconto estimado ao quitar antecipado: <strong class="ok">{{ plan.desconto | brl }}</strong>{% endif %}{% if plan.desconto_recebido %} · desconto recebido por antecipação: <strong class="ok">{{ plan.desconto_recebido | brl }}</strong>{% endif %}</p>
+      <p class="aviso">{{ plan.pagas }} de {{ plan.total }} {{ 'recebidas' if receber else 'pagas' }} · restam {{ plan.restantes }} · saldo {{ plan.saldo | brl }}{% if plan.de_terceiro %} (sua parte){% endif %}{% if not receber and plan.desconto > 0 %} · desconto estimado ao quitar antecipado: <strong class="ok">{{ plan.desconto | brl }}</strong>{% endif %}{% if plan.desconto_recebido %} · desconto recebido por antecipação: <strong class="ok">{{ plan.desconto_recebido | brl }}</strong>{% endif %}</p>
       <table>
         <thead><tr><th>Parcela</th><th>Mês</th><th>Vencimento</th><th>Valor</th><th>Status</th><th>Ações</th></tr></thead>
         <tbody>

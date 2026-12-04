@@ -1,6 +1,6 @@
 # HANDOFF — FinHome (antes Finanças; app de finanças pessoais para Home Assistant)
 
-Use este arquivo para retomar o projeto em um novo chat. Estado em 03/12/2026 (versão 2026.12.0 pronta para commit, ainda não commitada; testes a rodar pelo usuário).
+Use este arquivo para retomar o projeto em um novo chat. Estado em 03/12/2026 (versão 2026.12.0 já publicada; versão 2026.12.1 pronta para commit, ainda não commitada; testes a rodar pelo usuário).
 
 ## 1. Arquitetura e stack
 
@@ -92,7 +92,8 @@ Regras de nome:
 
 ## 5. O que já está pronto e funcionando
 
-- **Versão 2026.12.0 (pronta, ainda não commitada):** cartão vira categoria, com a despesa da fatura nela (`tag_do_cartao`, backfill em `db.py`); seções Pessoas, Recorrentes e Categorias recolhidas; cores do Início só nas linhas; parcelado dividido editável em Parcelados e na fatura (`editar_divisao`); exclusão de parcelado pela fatura (`apagar_parcelado`); prévia ordenada por situação, com o desconto na mesma linha; a receber nos gráficos e cartões de categoria e pessoa, em laranja, e opção "não soma no total" removida; terceiro à mão com nome, mês e cartão ("Arlete · fatura dez/2026 · Nubank Raí"); seções recolhidas em Parcelados, Recorrentes, Cartões e Início; comparação de pessoa sem diferenciar maiúsculas; changelog e DOCS atualizados. README sem mudança (lista de funcionalidades não mudou).
+- **Versão 2026.12.1 (pronta, ainda não commitada):** parcelado com parte de terceiro mostra só a sua parte em parcelas, valor por mês, saldo e somatório; a descrição traz a parcela cheia e o valor de terceiro; o desconto continua sobre a parcela cheia (`valor_total` nas linhas). Testes novos em `test_divisao.py`.
+- **Versão 2026.12.0 (publicada):** cartão vira categoria, com a despesa da fatura nela (`tag_do_cartao`, backfill em `db.py`); seções Pessoas, Recorrentes e Categorias recolhidas; cores do Início só nas linhas; parcelado dividido editável em Parcelados e na fatura (`editar_divisao`); exclusão de parcelado pela fatura (`apagar_parcelado`); prévia ordenada por situação, com o desconto na mesma linha; a receber nos gráficos e cartões de categoria e pessoa, em laranja, e opção "não soma no total" removida; terceiro à mão com nome, mês e cartão ("Arlete · fatura dez/2026 · Nubank Raí"); seções recolhidas em Parcelados, Recorrentes, Cartões e Início; comparação de pessoa sem diferenciar maiúsculas; changelog e DOCS atualizados. README sem mudança (lista de funcionalidades não mudou).
 - **Versão 2026.11.2 (pronta para testes, ainda não publicada):** fatura de cartão com reembolso (seção 3b); edição de compras; campo Terceiros removido do Início; documentação de duplicados (`DOCS.md`, README); testes em `test_faturas.py`, `test_fatura_reembolso.py`, `test_correcoes_reembolso.py`, `test_cartoes.py` e `test_rotas.py`.
 - **Versão 0.0.20** (mesclada na principal). Testes OK.
 - **Versão 0.0.21 (publicada na `main` com tag `v0.0.21`; testes OK):**
