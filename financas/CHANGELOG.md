@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.12.2 — 06/12/2026
+
+- Categorias: **regras de categoria**. Cada regra procura um texto no nome da compra (contém, começa com ou termina com) e preenche as categorias. Um ícone ao lado de cada categoria abre as regras dela; o link **Regras de categoria** mostra todas.
+- Categorias: na tela de regras, um teste de nome mostra quais regras casam antes de salvar. Pausar, editar e excluir regras.
+- Importação: as regras preenchem só campos vazios, em compras novas, parcelas de compras já cadastradas e compras à vista já lançadas. Categoria já preenchida não muda.
+- Categorias: renomear uma categoria atualiza as regras; excluir uma categoria tira o nome delas, e regra que fica sem categoria é excluída.
+
 ## 2026.12.1 — 03/12/2026
 
 - Parcelado com parte de terceiro: parcelas, valor por mês, saldo e somatório "Saldo a pagar" mostram só a sua parte, inclusive o valor de cada linha; a descrição mostra a parcela cheia e o valor de terceiro. O desconto por antecipação continua sobre a parcela cheia.
@@ -8,7 +15,7 @@
 
 - Parcelados: a parte de terceiro de uma compra dividida pode ser editada em **Parcelados** e em **Editar fatura**. A mudança vale para o parcelado inteiro.
 - Cartões: remover um parcelado na edição da fatura apaga o parcelado inteiro, incluindo a parte de terceiro. Excluir um parcelado em Parcelados também tira as compras dele das faturas. Fatura paga recusa a exclusão.
-- Cartões: o terceiro lançado à mão aparece como "Nome - fatura mês - cartão", por exemplo "Arlete · fatura dez/2026 · Nubank Raí". O mesmo nome vai para o reembolso no Início.
+- Cartões: o terceiro lançado à mão aparece como "Nome - fatura mês - cartão", por exemplo "Maria · fatura dez/2026 · Nubank José". O mesmo nome vai para o reembolso no Início.
 - Cartões: as seções de cada fatura (Vencimento, Parcelada, Adiantada e Terceiros) ficam recolhidas, no mesmo estilo de Parcelados.
 - Prévia da importação: as linhas são ordenadas por situação (nova, cadastrada, paga, lançada e ignorada) e depois pela data. O desconto fica na mesma linha da situação.
 - Categorias e pessoas: o a receber aparece no gráfico e no cartão **A receber**, em laranja. O resumo do período soma exatamente as barras que o gráfico mostra.

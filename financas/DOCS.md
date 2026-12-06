@@ -83,10 +83,24 @@ Cada cartão também é uma categoria, com o nome do cartão. A despesa de cada 
 - **A receber:** na tela de cada categoria ou pessoa, o cartão **A receber** soma os reembolsos do mês, em laranja, separado de Receitas. O gráfico mostra a mesma série.
 - **Ver lançamentos:** mostra tudo que tem aquela categoria no mês que está em exibição.
 - **Resumo dos meses:** o texto acima do gráfico soma receitas, despesas e a receber dos meses que o gráfico mostra. Ele bate com as barras. Os meses seguem a configuração de Configurações (padrão: 6 antes e 3 depois do mês em exibição).
-- **Editar:** muda o nome.
-- **Excluir:** remove a categoria dos lançamentos que a usavam. Os lançamentos continuam.
+- **Editar:** muda o nome. As regras de categoria que usavam a categoria passam a usar o novo nome.
+- **Excluir:** remove a categoria dos lançamentos que a usavam. Os lançamentos continuam. Nas regras de categoria, o nome sai; regra que fica sem categoria nenhuma é excluída.
 
 Cada pessoa que deve ou paga algo vira uma categoria do tipo **pessoa**. Na tela de Categorias, ela mostra tudo o que deve a você. O pago por terceiro de uma fatura usa essa categoria automaticamente.
+
+### Regras de categoria
+
+Uma regra procura um texto no nome limpo da compra (sem "Parcela x/y") e preenche as categorias dela. Cadastre em **Categorias**, pelo ícone de regras ao lado de cada categoria ou pelo link **Regras de categoria**.
+
+- **Operador:** contém, começa com ou termina com.
+- **Comparação:** ignora maiúsculas, acentos e espaços extras. Com o padrão "mercado exemplo", a compra "MERCADO EXEMPLO - Parcela 1/3" casa.
+- **Várias regras:** todas que casarem somam suas categorias, sem repetir nomes.
+- **Padrão:** precisa ter pelo menos 2 letras.
+- **Categorias:** só categorias comuns. Pessoas, recorrentes e cartões não podem ser usados em regras. Uma categoria nova digitada na regra é criada como categoria comum.
+- **Na importação:** a regra preenche só campos vazios, em compras novas, parcelas de compras já cadastradas e compras à vista já lançadas. Categoria já preenchida não muda. A prévia continua editável. Parcelas adiantadas, pagas e ignoradas não entram.
+- **Pausar:** uma regra pausada não se aplica, mas continua cadastrada.
+- **Testar:** na tela de regras, digite um nome de compra para ver quais regras casam e quais categorias seriam aplicadas.
+- **Renomear e excluir categorias:** renomear troca o nome nas regras. Excluir a categoria, ou transformá-la em pessoa, tira o nome delas.
 
 ## Cartões
 
@@ -114,7 +128,7 @@ Ao salvar, o Início ganha:
 
 A tela de Cartões mostra só a sua parte no Início. Para ver ou mudar o total, o valor à mão e as compras, use **Editar fatura**. O líquido fica guardado na fatura para o histórico.
 
-O terceiro lançado à mão aparece com o nome, o mês e o cartão, por exemplo "Arlete · fatura dez/2026 · Nubank Raí". Esse é também o nome do reembolso no Início. As compras de cada fatura (Vencimento, Parcelada, Adiantada e Terceiros) ficam recolhidas, cada uma com a contagem e o total.
+O terceiro lançado à mão aparece com o nome, o mês e o cartão, por exemplo "Maria · fatura dez/2026 · Nubank José". Esse é também o nome do reembolso no Início. As compras de cada fatura (Vencimento, Parcelada, Adiantada e Terceiros) ficam recolhidas, cada uma com a contagem e o total.
 
 No Início, os reembolsos formam um grupo próprio, em **laranja**, entre Receitas e Despesas, com o total "A receber (terceiros)" no resumo. Eles não entram no total de Receitas. Ele **não conta como receita**, nem no saldo nem no gráfico por categoria. A despesa da fatura já está descontada do que é de terceiro, então contar o reembolso de novo faria a conta errada. O reembolso só mostra o que falta receber. Quando a pessoa pagar, marque **Marcar recebido** no Início. Isso não muda o total do mês.
 
@@ -139,7 +153,7 @@ Em **Parcelados → Importar fatura**, envie o CSV e digite o total da fatura. A
 
 Pagamentos, estornos e créditos do CSV são ignorados. A prévia compara a soma do CSV com o total digitado. Se a diferença for grande, aparece um aviso. O aviso não impede a gravação: vale o total digitado.
 
-Ao reimportar a mesma fatura, as compras já lançadas aparecem como "já lançada" e não são duplicadas. As compras que você desmarcou ficam como "ignorada antes" e não voltam como novas.
+Ao reimportar a mesma fatura, as compras já lançadas aparecem como "já lançada" e não são duplicadas. As regras de categoria também preenchem as categorias que estiverem vazias, sem mexer nas que já existem (ver **Categorias**). As compras que você desmarcou ficam como "ignorada antes" e não voltam como novas.
 
 Para mudar uma compra já lançada, use **Editar compras**, na fatura de **Cartões**: você muda o nome, quem paga (sua ou de terceiro) e as categorias, ou remove a compra. O Início é recalculado. Compras parceladas também se editam em **Editar fatura**: nome, categorias e a parte de terceiro (o valor dele) mudam no plano e nas parcelas ainda não pagas, e valem para o parcelado inteiro, como em Parcelados. Para trocar quem paga numa compra dividida, remova a compra e lance de novo pela prévia. Remover um parcelado na fatura apaga o parcelado inteiro, incluindo a parte de terceiro; as parcelas já pagas ficam no histórico. Excluir um parcelado em Parcelados também tira as compras dele das faturas, e isso não é possível se a fatura estiver paga. Em Parcelados, a parcela de um plano seu com parte de terceiro mostra só a sua parte (linhas, valor por mês e saldo), e o cartão diz "parcela de R$ total, R$ x de terceiro". O somatório "Saldo a pagar" conta só a sua parte. O desconto por antecipação continua calculado sobre a parcela inteira. Parcelado de terceiro não volta a ser seu por aqui; para isso, exclua-o em Parcelados. O valor de cada compra vem do CSV e não muda na edição: se estiver errado, exclua a fatura (se não estiver paga) e importe de novo. Uma compra à vista removida não volta como nova numa reimportação do mesmo CSV.
 

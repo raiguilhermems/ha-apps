@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Editar regra · FinHome</title>
+  {% include "_style.html" %}
+</head>
+<body>
+{% include "_nav.html" %}
+{% import "_macros.html" as m %}
+<div class="wrap">
+  {{ m.voltar(base() ~ '/categorias/regras') }}
+  <h1>Editar regra</h1>
+
+  {% if erro %}{{ m.erro(erro) }}{% endif %}
+
+  <datalist id="categorias-disponiveis">
+    {% for c in categorias_disponiveis %}<option value="{{ c }}">{% endfor %}
+  </datalist>
+
+  <div class="panel">
+    <form class="grid" style="--cols: 4" method="post" action="{{ base() }}/categorias/regras/{{ regra.id }}/atualizar">
+      <label>Quando o nome
+        <select name="operador">
+          {% for codigo, rotulo in operadores.items() %}
+          <option value="{{ codigo }}" {% if codigo == regra.operador %}selected{% endif %}>{{ rotulo }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Padrão<input name="padrao" value="{{ regra.padrao }}" minlength="2" required></label>
+      <label class="span2">Categorias<input name="categorias" value="{{ regra.categorias }}" list="categorias-disponiveis" required></label>
+      <button type="submit" class="primary">Salvar</button>
+    </form>
+  </div>
+</div>
+</body>
+</html>

@@ -15,6 +15,7 @@ from app.routers import (
     lancamentos,
     parcelados,
     recorrentes,
+    regras_categoria,
 )
 from app.web import APP_VERSION, _prefixo
 
@@ -49,6 +50,8 @@ async def ingress_prefixo(request: Request, call_next):
 app.include_router(lancamentos.router)
 app.include_router(parcelados.router)
 app.include_router(importacao.router)
+# Antes de categorias: /categorias/regras não pode cair em /categorias/{tag_id}
+app.include_router(regras_categoria.router)
 app.include_router(categorias.router)
 app.include_router(recorrentes.router)
 app.include_router(cartoes.router)

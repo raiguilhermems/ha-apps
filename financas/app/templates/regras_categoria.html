@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Regras de categoria · FinHome</title>
+  {% include "_style.html" %}
+</head>
+<body>
+{% include "_nav.html" %}
+{% import "_macros.html" as m %}
+<div class="wrap">
+  {{ m.voltar(base() ~ '/categorias') }}
+  <h1>Regras de categoria</h1>
+
+  {% if erro %}{{ m.erro(erro) }}{% endif %}
+  {% if ok == 'criada' %}{{ m.sucesso('Regra criada.') }}{% endif %}
+  {% if ok == 'salva' %}{{ m.sucesso('Regra atualizada.') }}{% endif %}
+  {% if ok == 'excluida' %}{{ m.sucesso('Regra excluída.') }}{% endif %}
+  {% if ok == 'ativada' %}{{ m.sucesso('Regra ativada.') }}{% endif %}
+  {% if ok == 'pausada' %}{{ m.sucesso('Regra pausada. Ela não será aplicada até ser ativada.') }}{% endif %}
+  {% if aviso %}<p class="aviso" role="status">{{ aviso }}</p>{% endif %}
+
+  <p class="aviso">Na importação da fatura, as regras preenchem as categorias das compras novas, pelo nome limpo da compra. Só preenchem campos vazios: o que você digitar na prévia prevalece. Se mais de uma regra casar, as categorias delas são somadas.</p>
+
+  {% if filtro %}
+  <p>Mostrando as regras que usam a categoria <strong>{{ filtro }}</strong>. <a href="{{ base() }}/categorias/regras">Ver todas</a></p>
+  {% endif %}
+
+  <datalist id="categorias-disponiveis">
+    {% for c in categorias_disponiveis %}<option value="{{ c }}">{% endfor %}
+  </datalist>
+
+  <h2>Nova regra</h2>
+  <div class="panel">
+    <form class="grid" style="--cols: 6" method="post" action="{{ base() }}/categorias/regras">
+      <label>Quando o nome
+        <select name="operador">
+          {% for codigo, rotulo in operadores.items() %}
+          <option value="{{ codigo }}" {% if codigo == padrao_operador %}selected{% endif %}>{{ rotulo }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="span2">Padrão<input name="padrao" placeholder="ex.: almeida" minlength="2" required></label>
+      <label class="span2">Categorias<input name="categorias" value="{{ filtro or '' }}" placeholder="mercado, casa" list="categorias-disponiveis" required></label>
+      <button type="submit" class="primary">Adicionar</button>
+    </form>
+  </div>
+
+  <h2>Testar um nome</h2>
+  <div class="panel">
+    <form class="grid" style="--cols: 4" method="get" action="{{ base() }}/categorias/regras/testar">
+      <label class="span2">Nome da compra<input name="nome" value="{{ nome_teste }}" placeholder="ex.: almeida mercados"></label>
+      <button type="submit">Testar</button>
+    </form>
+    {% if teste %}
+      {% if teste.regras %}
+        <p>Casam {{ teste.regras | length }} regra(s). Categorias que seriam aplicadas: <span class="pill">{{ teste.categorias }}</span></p>
+        <ul>
+          {% for r in teste.regras %}
+          <li>{{ r.padrao }} ({{ operadores[r.operador] }}): {{ r.categorias }}</li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="muted">Nenhuma regra ativa casa com este nome.</p>
+      {% endif %}
+    {% endif %}
+  </div>
+
+  <h2>Regras cadastradas</h2>
+  {% if regras %}
+  <div class="panel">
+    <table>
+      <thead><tr><th class="desc">Padrão</th><th>Quando o nome</th><th class="desc">Categorias</th><th>Situação</th><th class="col-estreita">Ações</th></tr></thead>
+      <tbody>
+      {% for r in regras %}
+      <tr>
+        <td class="desc">{{ r.padrao }}</td>
+        <td>{{ operadores[r.operador] }}</td>
+        <td class="desc">{{ r.categorias }}</td>
+        <td>{% if r.ativa %}<span class="tag tag-nova">ativa</span>{% else %}<span class="tag tag-ignorada">pausada</span>{% endif %}</td>
+        <td class="col-estreita">
+          <div class="acoes">
+            <a class="btn icon" href="{{ base() }}/categorias/regras/{{ r.id }}/editar" title="Editar" aria-label="Editar">{{ m.icone('editar') }}</a>
+            <form class="inline" method="post" action="{{ base() }}/categorias/regras/{{ r.id }}/ativar">
+              {% if r.ativa %}
+              <button type="submit" class="icon" title="Pausar" aria-label="Pausar">{{ m.icone('pausar') }}</button>
+              {% else %}
+              <button type="submit" class="icon" title="Ativar" aria-label="Ativar">{{ m.icone('ativar') }}</button>
+              {% endif %}
+            </form>
+            <form class="inline" method="post" action="{{ base() }}/categorias/regras/{{ r.id }}/excluir" onsubmit="return confirm('Excluir esta regra?')">
+              <button type="submit" class="icon danger" title="Excluir" aria-label="Excluir">{{ m.icone('excluir') }}</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">Nenhuma regra{% if filtro %} para esta categoria{% endif %} ainda.</p>
+  {% endif %}
+</div>
+</body>
+</html>

@@ -11,6 +11,7 @@ Controle financeiro pessoal para o Home Assistant. Roda como add-on, guarda os d
 - Parcelados de cartão, boleto, carnê ou financiamento
 - Estimativa de desconto para quitar parcelas antes do vencimento, com taxa configurável
 - Importação da fatura do Nubank (CSV), com prévia antes de gravar
+- Regras de categoria que preenchem as categorias da importação, pelo nome da compra
 - Cartões com vencimento e fechamento da fatura, com lançamento da fatura e quitação das parcelas do cartão
 - Categorias com relatório mensal
 - Cartões como categorias, com o valor da fatura mês a mês

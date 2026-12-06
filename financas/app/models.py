@@ -146,6 +146,21 @@ class TransactionTag(SQLModel, table=True):
     tag_id: int = Field(foreign_key="tag.id", primary_key=True)
 
 
+class RegraCategoria(SQLModel, table=True):
+    """Preenche categorias na prévia da importação, a partir do nome limpo da compra.
+
+    Todas as regras ativas que casarem somam suas categorias. Só entram em linhas novas e vazias.
+    """
+
+    __tablename__ = "regra_categoria"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    padrao: str  # como foi digitado; a comparação ignora maiúsculas, acentos e espaços extras
+    operador: str  # contem | comeca | termina
+    categorias: str = ""  # separadas por vírgula, no mesmo formato dos outros campos
+    ativa: bool = True  # pausada não aplica, mas continua cadastrada
+
+
 class ImportacaoIgnorada(SQLModel, table=True):
     """Compra da fatura que o usuário excluiu na prévia. Aparece como ignorada nas próximas importações."""
 

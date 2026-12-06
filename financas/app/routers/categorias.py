@@ -20,6 +20,7 @@ from app.services.tags import (
     reservar_categoria,
     transactions_with_tag,
 )
+from app.services.regras_categoria import remover_de_regras, renomear_em_regras
 from app.services.util import add_months, current_month, month_bounds
 from app.web import RedirectResponse, templates
 
@@ -102,6 +103,7 @@ def update_tag(
         raise HTTPException(status_code=404, detail="Categoria não encontrada")
     if tag.kind == RECORRENTE:
         return _erro(destino, "Esta categoria vem de uma recorrência. Edite o nome e o tipo na aba Recorrentes.")
+    kind_antes, nome_antigo = tag.kind, tag.name
     names = parse_tags(name)
     if not names:
         return _erro(destino, "Informe um nome para a categoria.")
@@ -127,6 +129,12 @@ def update_tag(
     except ValueError as e:
         session.rollback()
         return _erro(destino, str(e))
+    # Regras que citam a categoria acompanham o novo nome, ou saem dela se virou pessoa
+    if kind_antes == CATEGORIA:
+        if tag.kind == PESSOA:
+            remover_de_regras(session, nome_antigo)
+        elif tag.name != nome_antigo:
+            renomear_em_regras(session, nome_antigo, tag.name)
     session.add(tag)
     session.commit()
     return RedirectResponse("/categorias?ok=salva", status_code=303)
@@ -141,6 +149,8 @@ def delete_tag(tag_id: int, session: Session = Depends(get_session)):
         return _erro("/categorias", "Esta categoria vem de uma recorrência. Exclua a recorrência para removê-la.")
     for link in session.exec(select(TransactionTag).where(TransactionTag.tag_id == tag.id)).all():
         session.delete(link)
+    if tag.kind == CATEGORIA:
+        remover_de_regras(session, tag.name)
     session.delete(tag)
     session.commit()
     return RedirectResponse("/categorias?ok=excluida", status_code=303)

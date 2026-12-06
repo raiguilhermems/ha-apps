@@ -18,6 +18,7 @@
   {% if ok == 'excluida' %}{{ m.sucesso('Categoria excluída. Ela saiu de todos os lançamentos.') }}{% endif %}
 
   <p class="aviso">Use categorias para agrupar lançamentos, como mercado, luz ou lazer. Pessoas são criadas automaticamente nas compras a receber e reúnem tudo que cada uma deve.</p>
+  <p><a class="btn" href="{{ base() }}/categorias/regras">Regras de categoria</a></p>
 
   <h2>Nova categoria</h2>
   <div class="panel">
@@ -129,6 +130,7 @@
         <td class="desc">{{ t.name | lower }}</td>
         <td class="col-estreita">
           <div class="acoes">
+            <a class="btn icon" href="{{ base() }}/categorias/regras?categoria={{ t.name | urlencode }}" title="Regras desta categoria" aria-label="Regras desta categoria">{{ m.icone('regras') }}</a>
             <a class="btn icon" href="{{ base() }}/categorias/{{ t.id }}" title="Ver lançamentos" aria-label="Ver lançamentos">{{ m.icone('ver') }}</a>
             <a class="btn icon" href="{{ base() }}/categorias/{{ t.id }}/editar" title="Editar" aria-label="Editar">{{ m.icone('editar') }}</a>
             <form class="inline" method="post" action="{{ base() }}/categorias/{{ t.id }}/excluir" onsubmit="return confirm('Excluir esta categoria? Ela será removida de todos os lançamentos.')">

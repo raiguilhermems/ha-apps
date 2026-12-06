@@ -30,6 +30,7 @@ from app.models import (
 from app.services.cartoes import garantir_fatura, recalcular, tag_pessoa
 from app.services.fatura_nubank import DescontoLinha, EstornoLinha, LinhaFatura, chave_nome, limpa_nome
 from app.services.tags import parse_tags
+from app.services.regras_categoria import categorias_para, regras_ativas
 from app.services.parcelados import (
     converter_para_receber,
     criar_divisao,
@@ -355,6 +356,22 @@ def _linha_previa(
     }
 
 
+REGRA_PREENCHE = ("nova", "nova_adiantada", "existente", "registrada")
+
+
+def _com_regra(item: dict, regras: list) -> None:
+    """Preenche as categorias da linha pelas regras, só se o campo estiver vazio.
+
+    Vale para compras novas, parcelas de compras já cadastradas e compras à vista já lançadas.
+    Nunca troca categoria que já estava preenchida. Adiantadas, pagas e ignoradas não entram.
+    """
+    if item["status"] not in REGRA_PREENCHE or item.get("categorias"):
+        return
+    texto = categorias_para(item["linha"].nome, regras)
+    if texto:
+        item["categorias"] = texto
+
+
 def analisar_fatura(
     session: Session,
     linhas: list[LinhaFatura],
@@ -371,6 +388,7 @@ def analisar_fatura(
     card_id = card.id if card else None
     referencia = vencimento.strftime("%Y-%m") if vencimento else None
     previa: list[dict | None] = [None] * len(linhas)
+    regras = regras_ativas(session)
 
     grupos = _agrupar(linhas)
     nomes = {f"g{k}": linhas[idxs[0]].nome for k, idxs in enumerate(grupos)}
@@ -401,6 +419,7 @@ def analisar_fatura(
                     linha, status, incluir, plano.id, plano.description, grupo, desconto
                 )
                 previa[i].update(_prefill_plano(session, plano))
+                _com_regra(previa[i], regras)
         else:
             # Compra nova: um plano só. Sem desconto, a menor parcela é a do mês e as outras são
             # adiantadas. Com desconto no grupo, a compra é adiantada inteira (inclusive a menor).
@@ -413,6 +432,7 @@ def analisar_fatura(
                 else:
                     status, incluir = "nova_adiantada", True
                 previa[i] = _linha_previa(linha, status, incluir, None, linha.nome, grupo, desconto)
+                _com_regra(previa[i], regras)
 
         previa[rows[0]]["mostra_desconto"] = desconto > 0
 
@@ -424,12 +444,14 @@ def analisar_fatura(
         if reg:
             previa[i] = _linha_previa(linha, "registrada", False, None, linha.nome, None, 0)
             previa[i].update(_prefill_registrada(reg))
+            _com_regra(previa[i], regras)
             continue
         if card_id and _ignorada(session, linha, card_id):
             status, incluir = "ignorada", False
         else:
             status, incluir = "nova", True
         previa[i] = _linha_previa(linha, status, incluir, None, linha.nome, None, 0)
+        _com_regra(previa[i], regras)
 
     return {"previa": previa, "avisos": avisos}
 
@@ -810,6 +832,18 @@ def _gravar_compra(
         contagem["descontos"] += 1
 
 
+def _preencher_categorias_lancadas(
+    session: Session, linha: LinhaFatura, card_id: int, categorias: str, usados: set[int]
+) -> None:
+    """Compra à vista já lançada: grava a categoria nos itens dela, só onde estava vazia."""
+    if not categorias.strip():
+        return
+    for item in _itens_registrada(session, linha, card_id, usados):
+        if not item.categorias:
+            item.categorias = categorias
+            session.add(item)
+
+
 def gravar(
     session: Session,
     cartao_nome: str,
@@ -863,9 +897,14 @@ def gravar(
             # Diz de qual compra é o erro, para dar para achar na prévia
             raise ValueError(f"{itens_compra[0]['linha'].nome}: {e}") from e
 
+    usados_lancados: set[int] = set()
     for item in itens:
         linha: LinhaFatura = item["linha"]
-        if linha.parcelado or item["status"] == "registrada":
+        if linha.parcelado:
+            continue
+        if item["status"] == "registrada":
+            # Já lançada: só preenche a categoria que estava vazia, sem mexer no resto
+            _preencher_categorias_lancadas(session, linha, card.id, item.get("categorias", ""), usados_lancados)
             continue
         terceiro = bool(item.get("terceiro"))
         categorias = item.get("categorias", "")

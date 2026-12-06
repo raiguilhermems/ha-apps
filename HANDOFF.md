@@ -1,6 +1,6 @@
 # HANDOFF — FinHome (antes Finanças; app de finanças pessoais para Home Assistant)
 
-Use este arquivo para retomar o projeto em um novo chat. Estado em 03/12/2026 (versão 2026.12.0 já publicada; versão 2026.12.1 pronta para commit, ainda não commitada; testes a rodar pelo usuário).
+Use este arquivo para retomar o projeto em um novo chat. Estado em 06/12/2026 (versão 2026.12.0 publicada; 2026.12.1 pronta para commit; 2026.12.2 pronta para commit, com regras de categoria, testes do usuário passaram; próxima versão planejada: prévia de notificações do Nubank por webhook, seção 6a).
 
 ## 1. Arquitetura e stack
 
@@ -36,6 +36,30 @@ Regras de nome:
 - Excluir uma recorrência transforma a categoria dela em categoria comum (mantém o histórico).
 - Recorrentes antigas recebem categoria automaticamente em `generate_all` (backfill). Conflitos de nome ficam sem categoria e aparecem marcados como "sem categoria" na tela Recorrentes.
 - Edição de recorrente de cartão e de categoria recorrente pela aba Categorias é bloqueada (400), com orientação para editar em Recorrentes.
+
+## 2b. Regras de categoria (2026.12.2)
+
+- **Tabela `regra_categoria`:** `padrao` (como digitado), `operador` (`contem`, `comeca`, `termina`), `categorias` (texto separado por vírgula) e `ativa`. Criada pelo `create_all`, sem migração.
+- **Serviço `services/regras_categoria.py`:**
+  - comparação com `normaliza` (de `cartoes.py`): minúsculas, sem acento, espaços colapsados;
+  - `validar_padrao`: mínimo de 2 letras depois de normalizado;
+  - `validar_categorias`: recusa pessoa, recorrente e cartão; cria as categorias que não existem, como categoria comum, checando tudo antes de criar qualquer uma;
+  - `criar_regra` e `atualizar_regra` não fazem commit; padrão e operador repetidos geram aviso, sem bloquear;
+  - `categorias_para`: soma as categorias das regras ativas que casam, sem repetir;
+  - `resultado_do_nome`: a tela de teste. O nome não começa com "test" para o pytest não coletar a função;
+  - `renomear_em_regras` e `remover_de_regras`: regra que fica sem categoria é excluída.
+- **Aplicação na prévia** (`importacao.py`, `_com_regra`): só preenche campo vazio, em `nova`, `nova_adiantada`, `existente` e `registrada`. `adiantada`, `paga` e `ignorada` não entram.
+- **Gravação:**
+  - `existente`: o caminho que já existia atualiza o plano quando as categorias mudam (`update_plan`);
+  - `registrada` (à vista já lançada): `_preencher_categorias_lancadas` grava em `FaturaItem.categorias` só onde estava vazio. É campo só de registro, não altera totais nem o Início;
+  - `adiantada`: categorias do plano não são persistidas nesse caminho. Fora desta versão.
+- **Rotas** (`routers/regras_categoria.py`, registrado **antes** de `categorias` no `main.py`, porque `/categorias/regras` não pode cair em `/categorias/{tag_id}`):
+  - `GET /categorias/regras` (filtro `?categoria=`), `GET /categorias/regras/testar`, `GET /categorias/regras/{id}/editar`;
+  - `POST /categorias/regras`, `POST .../{id}/atualizar`, `POST .../{id}/ativar` (alterna), `POST .../{id}/excluir`.
+  - Erro ao editar volta para a própria página de edição, com o aviso.
+- **Propagação em `routers/categorias.py`:** `update_tag` (renomear atualiza regras; virar pessoa tira o nome) e `delete_tag` (tira o nome).
+- **Telas:** `regras_categoria.html`, `editar_regra_categoria.html`, ícone `regras` em `_macros.html`, ícone ao lado de cada categoria comum e link geral em `tags.html`.
+- **Testes:** `tests/test_regras_categoria.py`. `test_rotas.py` inclui as rotas novas. A ordem das rotas é verificada pela ordem das chaves de `app.openapi()["paths"]`.
 
 ## 3. Modelo de parcelados (regras vigentes)
 
@@ -92,8 +116,9 @@ Regras de nome:
 
 ## 5. O que já está pronto e funcionando
 
+- **Versão 2026.12.2 (pronta para commit; pytest passou e o usuário testou regras manualmente):** regras de categoria (seção 2b); ícone de regras ao lado de cada categoria e página de edição própria; regras preenchem campos vazios na importação, inclusive em compras já cadastradas e já lançadas; docs e CHANGELOG atualizados; README com a linha de regras; versão em `config.yaml`, `web.py` e CHANGELOG.
 - **Versão 2026.12.1 (pronta, ainda não commitada):** parcelado com parte de terceiro mostra só a sua parte em parcelas, valor por mês, saldo e somatório; a descrição traz a parcela cheia e o valor de terceiro; o desconto continua sobre a parcela cheia (`valor_total` nas linhas). Testes novos em `test_divisao.py`.
-- **Versão 2026.12.0 (publicada):** cartão vira categoria, com a despesa da fatura nela (`tag_do_cartao`, backfill em `db.py`); seções Pessoas, Recorrentes e Categorias recolhidas; cores do Início só nas linhas; parcelado dividido editável em Parcelados e na fatura (`editar_divisao`); exclusão de parcelado pela fatura (`apagar_parcelado`); prévia ordenada por situação, com o desconto na mesma linha; a receber nos gráficos e cartões de categoria e pessoa, em laranja, e opção "não soma no total" removida; terceiro à mão com nome, mês e cartão ("Arlete · fatura dez/2026 · Nubank Raí"); seções recolhidas em Parcelados, Recorrentes, Cartões e Início; comparação de pessoa sem diferenciar maiúsculas; changelog e DOCS atualizados. README sem mudança (lista de funcionalidades não mudou).
+- **Versão 2026.12.0 (publicada):** cartão vira categoria, com a despesa da fatura nela (`tag_do_cartao`, backfill em `db.py`); seções Pessoas, Recorrentes e Categorias recolhidas; cores do Início só nas linhas; parcelado dividido editável em Parcelados e na fatura (`editar_divisao`); exclusão de parcelado pela fatura (`apagar_parcelado`); prévia ordenada por situação, com o desconto na mesma linha; a receber nos gráficos e cartões de categoria e pessoa, em laranja, e opção "não soma no total" removida; terceiro à mão com nome, mês e cartão ("Maria · fatura dez/2026 · Nubank José"); seções recolhidas em Parcelados, Recorrentes, Cartões e Início; comparação de pessoa sem diferenciar maiúsculas; changelog e DOCS atualizados. README sem mudança (lista de funcionalidades não mudou).
 - **Versão 2026.11.2 (pronta para testes, ainda não publicada):** fatura de cartão com reembolso (seção 3b); edição de compras; campo Terceiros removido do Início; documentação de duplicados (`DOCS.md`, README); testes em `test_faturas.py`, `test_fatura_reembolso.py`, `test_correcoes_reembolso.py`, `test_cartoes.py` e `test_rotas.py`.
 - **Versão 0.0.20** (mesclada na principal). Testes OK.
 - **Versão 0.0.21 (publicada na `main` com tag `v0.0.21`; testes OK):**
@@ -123,6 +148,7 @@ Regras de nome:
 
 Ordem sugerida. Itens com (usuário) dependem de decisão ou ação sua.
 
+0. **Próxima versão:** prévia de notificações do Nubank por webhook. Desenho na seção 6a; código ainda não iniciado.
 1. ~~**Mensagem de categoria em parcelados**~~ feito na 0.0.22 (a mensagem real vem do servidor).
 2. ~~**Hiperlink da recorrente** no Início~~ já existia (`cat_pill` em `_macros.html`), conferido na 2026.11.1. Em Recorrentes, ainda não conferido.
 3. **Tela de evolução mensal da recorrente:** ver salário, luz, gás ao longo dos meses (todos os meses ou um período).
@@ -144,6 +170,50 @@ Ordem sugerida. Itens com (usuário) dependem de decisão ou ação sua.
    - ~~Recorrentes de cartão não aplicam o ajuste de fim de semana.~~ Resolvido na 2026.11.1.
    - Recorrentes já cadastradas com cartão mantêm o dia antigo até serem editadas. Lançamentos já gerados também mantêm a data antiga.
    - Lacunas de teste: não há testes HTTP para os POSTs de cartões, importação e investimentos. Não há teste para `soma_categoria_periodo`.
+
+## 6a. Próxima versão: prévia de notificações do Nubank (webhook)
+
+Status: desenho conversado e acertado com o usuário, sem código. Próximo passo: o plano completo (tabelas, rotas, telas e testes) para revisão antes de escrever código.
+
+**Objetivo:** estimar quanto foi gasto no cartão no ciclo atual, a partir das notificações de compra no crédito que chegam ao iPhone. É uma área separada do resto do app.
+
+**Isolamento (decidido):**
+- não gera lançamento, fatura, parcelado, categoria nem investimento;
+- não se relaciona com o CSV da fatura, nem é reconciliada com ele (o CSV continua sendo a fonte oficial);
+- lê só os dados dos cartões cadastrados: nome, dia de fechamento e finais.
+
+**Formato da notificação (exemplo real):** título "Compra no crédito aprovada"; corpo "Compra de R$ 84,24 APROVADA em ALMEIDA MERCADOS para o cartão com final 6649." O usuário ainda vai mandar outros formatos (estorno, recusa). Até lá, só este é tratado. Estorno não é tratado nesta versão.
+
+**Captura:**
+- Atalho do iOS com a automação "Quando uma notificação chegar", que faz `POST` para um endpoint do FinHome.
+- O celular está na Tailscale, e o acesso é pela Tailscale.
+- Autenticação: token aleatório de 32 bytes ou mais, no cabeçalho, obrigatório. O app não tem login. Botão "gerar novo token" nas configurações.
+
+**Riscos registrados:**
+- o token fica salvo no atalho. Se o Atalhos permitir exigir Face ID ou senha para executar, ativar;
+- o cabeçalho nunca vai para log;
+- o endpoint não responde dado sensível a quem não tem o token;
+- se o acesso um dia sair da Tailscale (ex.: Nabu Casa), subir a proteção, com limite de tentativas por IP.
+
+**Modelo:**
+- `notificacao_pendente`: valor, estabelecimento, data e hora de recebimento (a data da compra é a da notificação, uma aproximação aceita pelo usuário), final, `cartao_id` (vazio = cartão não reconhecido). Sem status de conferência, porque não há gatilho de conferência.
+- `cartao_final`: final, `cartao_id`, rótulo opcional e `ativo` (desativar sem apagar). Um final pertence a um só cartão. Cadastrado na aba Cartões, em "Finais de cartão". Um cartão pode ter vários finais (adicional, renovação).
+
+**Regras de ciclo (decididas):**
+- o corte é só a data de fechamento cadastrada no cartão. Sem heurística de horas e sem marcação de "perto do fechamento";
+- a compra pertence ao ciclo que contém a data da notificação: do dia seguinte ao fechamento anterior até o próprio fechamento, inclusive;
+- fechamento no dia 31 em mês curto usa o último dia do mês, como na fatura;
+- cartão sem fechamento cadastrado não entra (a tela de Cartões já exige o fechamento);
+- ciclo fechado não é apagado nem movido: fica no histórico, só com o total notificado. Sem comparação com o total da fatura (decidido).
+
+**Tela "Prévia do mês" (nome ainda não decidido):**
+- um bloco por cartão, com o ciclo atual (período, total, quantidade e lista com data e hora) e os ciclos fechados (total e lista);
+- bloco separado "Cartão não reconhecido", com o final visível, até o final ser vinculado.
+
+**Pendências antes do plano:**
+1. nome da tela;
+2. quantos ciclos fechados mostrar por padrão (sugerido: 6, com "ver mais");
+3. formatos de notificação de estorno e recusa, quando o usuário mandar.
 
 ## 7. Aguardando decisão do usuário
 
