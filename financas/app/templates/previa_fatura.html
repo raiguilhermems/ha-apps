@@ -87,9 +87,9 @@
   <p class="muted">Cartão: <strong>{{ cartao }}</strong> · Vencimento: <strong>{{ vencimento.strftime('%d/%m/%Y') }}</strong></p>
 
   <div class="panel">
-    <p>Total da fatura (digitado): <strong>{{ total_cents | brl }}</strong> · soma das linhas do CSV: <strong>{{ soma_csv | brl }}</strong>{% if soma_descontos %} · descontos por antecipação: <strong class="ok">{{ soma_descontos | brl }}</strong>{% endif %}{% if soma_estornos %} · estornos: <strong>{{ soma_estornos | brl }}</strong>{% endif %}</p>
+    <p>Total da fatura: <strong>{{ total_cents | brl }}</strong>{% if soma_descontos %} · descontos por antecipação: <strong class="ok">{{ soma_descontos | brl }}</strong>{% endif %}{% if soma_estornos %} · estornos: <strong>{{ soma_estornos | brl }}</strong>{% endif %}</p>
     {% if diferenca %}
-      <p class="aviso">A soma do CSV difere do total digitado em {{ diferenca | abs | brl }}. É só um aviso: vale o total que você digitou. A diferença costuma ser um pagamento, um estorno ou uma compra fora do arquivo.</p>
+      <p class="aviso">A soma do CSV difere do total informado em {{ diferenca | abs | brl }}. É só um aviso: vale o total informado. A diferença costuma ser um pagamento, um estorno ou uma compra fora do arquivo.</p>
     {% endif %}
     <div class="legenda">
       <span class="tag tag-nova">nova</span>

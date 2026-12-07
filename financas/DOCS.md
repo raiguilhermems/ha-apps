@@ -115,7 +115,7 @@ Cartões criados automaticamente por uma parcela ou recorrência podem estar sem
 ### Lançar a fatura de um mês
 
 1. Abra **Cartões** e escolha o mês com as setas.
-2. Em **Total da fatura**, digite o valor total que veio na fatura. O total é digitado por você, não vem do CSV.
+2. Em **Total da fatura**, o valor é opcional. Em branco, o app soma as compras do CSV e desconta os estornos e os descontos de antecipação. Se quiser conferir, digite o total impresso no fim da fatura: a prévia avisa se não bater.
 3. Se parte dela é de outra pessoa, que vai te devolver, use uma das duas formas (veja a seção **Como evitar duplicados**):
    - **Importação do CSV:** marque cada compra como "de outra pessoa", com o nome de quem paga.
    - **Valor à mão:** em **Pago por terceiro, à mão**, informe o valor e o nome. Só cabe um nome nesse campo.
@@ -146,12 +146,12 @@ A tela mostra quantas parcelas e recorrências serão quitadas antes de você ma
 
 ### Importar a fatura do Nubank
 
-Em **Parcelados → Importar fatura**, envie o CSV e digite o total da fatura. A prévia tem duas partes:
+Em **Parcelados → Importar fatura**, envie o CSV e, se quiser, digite o total da fatura (opcional). A prévia tem duas partes:
 
 - **Parcelados:** cada compra parcelada. Entra como parcelado do cartão, ou a receber se marcar "de outra pessoa".
 - **Compras à vista (vencimento):** compras de uma parcela só. Ficam registradas na fatura, para conferência e categorias (só registro). Marque "de outra pessoa" para gerar um reembolso no vencimento da fatura.
 
-Pagamentos, estornos e créditos do CSV são ignorados. A prévia compara a soma do CSV com o total digitado. Se a diferença for grande, aparece um aviso. O aviso não impede a gravação: vale o total digitado.
+Pagamentos recebidos e créditos do CSV são ignorados. Estornos diminuem o total da fatura. Com total digitado, a prévia compara a soma do CSV com ele e avisa se a diferença for grande. O aviso não impede a gravação, e vale o total digitado. Compra inteira de terceiro não leva categoria, mesmo que as regras ou você tenham colocado uma: só a pessoa conta.
 
 Ao reimportar a mesma fatura, as compras já lançadas aparecem como "já lançada" e não são duplicadas. As regras de categoria também preenchem as categorias que estiverem vazias, sem mexer nas que já existem (ver **Categorias**). As compras que você desmarcou ficam como "ignorada antes" e não voltam como novas.
 

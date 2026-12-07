@@ -23,6 +23,7 @@ from app.services.fatura_nubank import (
 from app.services.importacao import (
     analisar_fatura,
     diferenca_total,
+    total_do_csv,
     estornos_previa,
     gravar,
     marcar_possiveis_estornos,
@@ -188,22 +189,27 @@ async def importar_previa(
     try:
         conteudo = await arquivo.read()
         linhas: list[LinhaFatura] = ler_fatura_completa(conteudo)
-        ler_descontos(conteudo)  # valida o arquivo; a prévia lê de novo
-        ler_estornos(conteudo)
+        descontos: list[DescontoLinha] = ler_descontos(conteudo)
+        estornos: list[EstornoLinha] = ler_estornos(conteudo)
     except (ValueError, csv.Error):
         return _volta("Não consegui ler este arquivo. Confira se é o CSV da fatura do Nubank.")
     if not linhas:
         return _volta("Nenhuma compra encontrada neste arquivo.")
 
     try:
-        if not total.strip():
-            raise ValueError("Informe o total da fatura, como vem no fim dela")
-        try:
-            total_cents = parse_brl(total)
-        except ValueError:
-            raise ValueError("Total da fatura inválido. Use o formato 1.234,56")
-        if total_cents <= 0:
-            raise ValueError("O total da fatura deve ser maior que zero")
+        if total.strip():
+            # Total digitado vale como está; a prévia avisa se não bater com o CSV
+            try:
+                total_cents = parse_brl(total)
+            except ValueError:
+                raise ValueError("Total da fatura inválido. Use o formato 1.234,56")
+            if total_cents <= 0:
+                raise ValueError("O total da fatura deve ser maior que zero")
+        else:
+            # Em branco: o app soma as compras e desconta estornos e descontos de antecipação
+            total_cents = total_do_csv(linhas, descontos, estornos)
+            if total_cents <= 0:
+                raise ValueError("A soma do arquivo não dá um total positivo. Confira o arquivo ou digite o total")
         mes = f"{int(ano):04d}-{int(mes_num):02d}"
         nome_cartao, dia_pagamento, dia_fech = _escolher_cartao(session, cartao_id, novo_nome, novo_dia, novo_fechamento)
         vencimento = vencimento_fatura(mes, dia_pagamento)

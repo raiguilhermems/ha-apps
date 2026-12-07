@@ -27,7 +27,7 @@
         <legend>1. Fatura</legend>
         <div class="grid" style="--cols: 4">
           <label class="span2">Arquivo CSV da fatura<input type="file" name="arquivo" accept=".csv,text/csv" required></label>
-          <label>Total da fatura (R$)<input name="total" placeholder="1.234,56" required></label>
+          <label>Total da fatura (R$, opcional)<input name="total" placeholder="vazio = o app soma"></label>
           <label>Pago por terceiro, à mão (R$)<input name="terceiro_manual" placeholder="0,00"></label>
           <label>Quem pagou (à mão)<input name="pessoa_manual" placeholder="Ana"></label>
           <label>Mês e ano da fatura
@@ -37,7 +37,7 @@
             </span>
           </label>
         </div>
-        <p class="aviso todo">O total é o valor que vem no fim da fatura: digite você mesmo, o CSV não traz esse número.</p>
+        <p class="aviso todo">Deixe o total em branco: o app soma as compras e desconta estornos e descontos de antecipação. Digite só se quiser conferir com o total impresso no fim da fatura.</p>
       </fieldset>
 
       <fieldset class="bloco">

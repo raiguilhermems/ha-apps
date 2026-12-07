@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation
 
 PARCELA_RE = re.compile(r"Parcela\s+(\d+)\s*/\s*(\d+)", re.IGNORECASE)
 LIMPA_RE = re.compile(r"\s*-?\s*Parcela\s+\d+\s*/\s*\d+", re.IGNORECASE)
-IGNORAR_RE = re.compile(r"pagamento|pagto|estorno", re.IGNORECASE)
+IGNORAR_RE = re.compile(r"^\s*pagamento\s+recebido", re.IGNORECASE)
 
 
 @dataclass
@@ -72,8 +72,8 @@ def _ler(conteudo: bytes, so_parcelados: bool) -> list[LinhaFatura]:
     linhas: list[LinhaFatura] = []
     for row in leitor:
         titulo = (row[colunas["title"]] or "").strip()
-        if not titulo or IGNORAR_RE.search(titulo):
-            continue
+        if not titulo or IGNORAR_RE.search(titulo) or ESTORNO_RE.match(titulo):
+            continue  # estorno não é compra: ele diminui o total (ler_estornos)
         texto_valor = (row[colunas["amount"]] or "").strip()
         if texto_valor.startswith("-"):
             continue
@@ -110,7 +110,7 @@ def ler_fatura(conteudo: bytes) -> list[LinhaFatura]:
 
 
 def ler_fatura_completa(conteudo: bytes) -> list[LinhaFatura]:
-    """Todas as compras da fatura, parceladas e à vista. Pagamentos, estornos e créditos saem."""
+    """Todas as compras da fatura, parceladas e à vista. Pagamentos recebidos, estornos e créditos saem."""
     return _ler(conteudo, so_parcelados=False)
 
 

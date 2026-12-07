@@ -190,6 +190,13 @@ def _valor_dividido(item: dict) -> int:
     return int(item.get("dividido_cents") or 0)
 
 
+def _categorias_da_linha(item: dict) -> str:
+    """Categorias que a linha leva. Compra 100% de terceiro não leva categoria: só quem paga importa."""
+    if item.get("terceiro") and not _valor_dividido(item):
+        return ""
+    return item.get("categorias", "")
+
+
 def _dividido_do_grupo(itens: list[dict]) -> int:
     """Parte fixa por parcela que terceiro paga nesta compra. Zero se a compra não é dividida.
 
@@ -210,22 +217,27 @@ def _dividido_do_grupo(itens: list[dict]) -> int:
     return dividido
 
 
+def total_do_csv(
+    linhas: list[LinhaFatura],
+    descontos: list[DescontoLinha] | tuple = (),
+    estornos: list[EstornoLinha] | tuple = (),
+) -> int:
+    """Total da fatura pelo próprio CSV: compras, menos estornos e descontos de antecipação."""
+    return (
+        sum(l.valor_cents for l in linhas)
+        - sum(d.valor_cents for d in descontos)
+        - sum(e.valor_cents for e in estornos)
+    )
+
+
 def diferenca_total(
     linhas: list[LinhaFatura],
     total_cents: int,
     descontos: list[DescontoLinha] | tuple = (),
     estornos: list[EstornoLinha] | tuple = (),
 ) -> int:
-    """Total digitado menos o que o CSV soma (compras, menos descontos de antecipação e estornos).
-
-    Zero quando batem. Só serve de aviso: quem manda é o total digitado.
-    """
-    soma = (
-        sum(l.valor_cents for l in linhas)
-        - sum(d.valor_cents for d in descontos)
-        - sum(e.valor_cents for e in estornos)
-    )
-    return total_cents - soma
+    """Total informado menos o total calculado pelo CSV. Zero quando batem. Só serve de aviso."""
+    return total_cents - total_do_csv(linhas, descontos, estornos)
 
 
 def _e_estorno_da(r: dict, e: EstornoLinha) -> bool:
@@ -653,7 +665,7 @@ def _criar_plano_da_compra(
     terceiro = any(bool(i.get("terceiro")) for i in itens)
     pessoa = next((i.get("pessoa", "").strip() for i in itens if i.get("pessoa", "").strip()), "")
     nome = (_nome_editado(ativas) or ancora.nome).strip()
-    categorias = ativas[0].get("categorias", "")
+    categorias = "" if terceiro else ativas[0].get("categorias", "")
 
     if terceiro:
         plano = create_plan(
@@ -738,7 +750,7 @@ def _gravar_compra(
     # (uma compra já cadastrada, por exemplo, tem a linha "existente" marcada como terceiro)
     terceiro = any(bool(i.get("terceiro")) for i in itens)
     pessoa = next((i.get("pessoa", "") for i in itens if i.get("pessoa", "").strip()), "")
-    categorias_grupo = next((i.get("categorias", "") for i in itens if i.get("categorias")), "")
+    categorias_grupo = "" if terceiro else next((i.get("categorias", "") for i in itens if i.get("categorias")), "")
     nome_grupo = _nome_editado(itens)
 
     # Compra já cadastrada marcada de terceiro: vira a receber (uma vez para a compra inteira)
@@ -782,13 +794,14 @@ def _gravar_compra(
     for item in itens:
         linha = item["linha"]
         status = item["status"]
-        categorias = item.get("categorias", "")
+        categorias = "" if terceiro else item.get("categorias", "")
 
         if status in ("existente", "paga"):
             if status == "existente" and not converteu:
                 nome_novo = " ".join((item.get("nome") or "").split())
                 atuais = _prefill_plano(session, plano)["categorias"]
-                mudou_categorias = {c.strip() for c in categorias.split(",") if c.strip()} != {
+                # Compra de terceiro não mexe nas categorias que o plano já tem
+                mudou_categorias = not terceiro and {c.strip() for c in categorias.split(",") if c.strip()} != {
                     c.strip() for c in atuais.split(",") if c.strip()
                 }
                 if (nome_novo and nome_novo != plano.description) or mudou_categorias:
@@ -799,7 +812,7 @@ def _gravar_compra(
                         nome_novo or plano.description,
                         linha.valor_cents,
                         dia_plano,
-                        categorias,
+                        atuais if terceiro else categorias,
                     )
                     contagem["atualizadas"] += 1
             if converteu and status == "existente" and fatura is not None:
@@ -904,10 +917,10 @@ def gravar(
             continue
         if item["status"] == "registrada":
             # Já lançada: só preenche a categoria que estava vazia, sem mexer no resto
-            _preencher_categorias_lancadas(session, linha, card.id, item.get("categorias", ""), usados_lancados)
+            _preencher_categorias_lancadas(session, linha, card.id, _categorias_da_linha(item), usados_lancados)
             continue
         terceiro = bool(item.get("terceiro"))
-        categorias = item.get("categorias", "")
+        categorias = _categorias_da_linha(item)
         if item["incluir"]:
             # Compra à vista de terceiro: com valor, só essa parte é dele; sem valor, a compra inteira
             dividido = _valor_dividido(item) if terceiro else 0
