@@ -156,8 +156,7 @@ def test_reembolso_tem_nome_da_compra_e_data(session):
     session.commit()
     (reembolso,) = _reembolsos(session)
     # Nome de quem paga · nome da compra · data da compra (o link para a fatura fica no Início)
-    assert reembolso.description.startswith("Ana · Mercado Teste")
-    assert reembolso.description.endswith(" · 02/11/2026")
+    assert reembolso.description == "Ana · 02/11/2026 · Mercado Teste"
 
 
 def test_editar_compra_para_terceiro_cria_reembolso(session):

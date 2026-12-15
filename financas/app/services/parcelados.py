@@ -95,9 +95,11 @@ def _tags_do_plano(tipo: str, pessoa: str, categorias: str) -> list[str]:
 
 
 def _descricao(plan: InstallmentPlan, n: int) -> str:
+    """Nome da parcela. A receber segue "Pessoa · data · descrição (n/total)"."""
     texto = f"{plan.description} ({n}/{plan.installments_total})"
     if plan.tipo == "receber" and plan.pessoa:
-        texto += f" · {plan.pessoa}"
+        vencimento = due_in_month(add_months(plan.first_due_month, n - 1), plan.due_day)
+        return f"{nome_proprio(plan.pessoa)} · {vencimento.strftime('%d/%m/%Y')} · {texto}"
     return texto
 
 

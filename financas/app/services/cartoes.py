@@ -443,8 +443,9 @@ def recalcular(session: Session, cartao: Account, fatura: FaturaCartao) -> None:
             i.descricao
             if i.kind == "manual"  # já traz nome, mês e cartão
             else (
-                f"{nome_proprio(i.pessoa)} · {i.descricao}"
+                f"{nome_proprio(i.pessoa)}"
                 + (f" · {i.data_compra.strftime('%d/%m/%Y')}" if i.data_compra else "")
+                + f" · {i.descricao}"
             ),
             i.valor_cents,
         )
