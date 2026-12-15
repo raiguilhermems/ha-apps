@@ -128,7 +128,7 @@ Ao salvar, o Início ganha:
 
 A tela de Cartões mostra só a sua parte no Início. Para ver ou mudar o total, o valor à mão e as compras, use **Editar fatura**. O líquido fica guardado na fatura para o histórico.
 
-O terceiro lançado à mão aparece com o nome, o mês e o cartão, por exemplo "Maria · fatura dez/2026 · Nubank José". Esse é também o nome do reembolso no Início. As compras de cada fatura (Vencimento, Parcelada, Adiantada e Terceiros) ficam recolhidas, cada uma com a contagem e o total.
+O terceiro lançado à mão aparece com o nome, o mês e o cartão, por exemplo "Maria · fatura dez/2026 · Nubank José". Esse é também o nome do reembolso no Início. Os reembolsos de compras à vista e parceladas e as parcelas a receber seguem o padrão "Pessoa · data · descrição": a data é a da compra, no reembolso, e o vencimento da parcela, no a receber. As compras de cada fatura (Vencimento, Parcelada, Adiantada e Terceiros) ficam recolhidas, cada uma com a contagem e o total.
 
 No Início, os reembolsos formam um grupo próprio, em **laranja**, entre Receitas e Despesas, com o total "A receber (terceiros)" no resumo. Eles não entram no total de Receitas. Ele **não conta como receita**, nem no saldo nem no gráfico por categoria. A despesa da fatura já está descontada do que é de terceiro, então contar o reembolso de novo faria a conta errada. O reembolso só mostra o que falta receber. Quando a pessoa pagar, marque **Marcar recebido** no Início. Isso não muda o total do mês.
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026.12.3 — 15/12/2026
+
+- Importação: o total da fatura é opcional. Em branco, o app soma as compras e desconta estornos e descontos de antecipação. Se você digitar o total, ele vale, e a prévia avisa se a soma do CSV for diferente.
+- Importação: só "Pagamento recebido" é ignorado. Estornos diminuem o total da fatura.
+- Importação: compra inteira de terceiro não leva categoria, nem as das regras.
+- Prévia: a linha de totais mostra o total, os descontos por antecipação e os estornos.
+- Lançamentos a receber no padrão "Pessoa · data · descrição". Vale para os lançamentos novos; os já criados mantêm o nome antigo.
+
 ## 2026.12.2 — 06/12/2026
 
 - Categorias: **regras de categoria**. Cada regra procura um texto no nome da compra (contém, começa com ou termina com) e preenche as categorias. Um ícone ao lado de cada categoria abre as regras dela; o link **Regras de categoria** mostra todas.

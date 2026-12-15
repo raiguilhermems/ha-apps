@@ -1,6 +1,6 @@
 # HANDOFF — FinHome (antes Finanças; app de finanças pessoais para Home Assistant)
 
-Use este arquivo para retomar o projeto em um novo chat. Estado em 06/12/2026 (versão 2026.12.0 publicada; 2026.12.1 pronta para commit; 2026.12.2 pronta para commit, com regras de categoria, testes do usuário passaram; próxima versão planejada: prévia de notificações do Nubank por webhook, seção 6a).
+Use este arquivo para retomar o projeto em um novo chat. Estado em 15/12/2026 (versão 2026.12.3 publicada; 2026.12.0 a 2026.12.2 também publicadas; próxima versão planejada: prévia de notificações do Nubank por webhook, seção 6a).
 
 ## 1. Arquitetura e stack
 
@@ -116,8 +116,9 @@ Regras de nome:
 
 ## 5. O que já está pronto e funcionando
 
-- **Versão 2026.12.2 (pronta para commit; pytest passou e o usuário testou regras manualmente):** regras de categoria (seção 2b); ícone de regras ao lado de cada categoria e página de edição própria; regras preenchem campos vazios na importação, inclusive em compras já cadastradas e já lançadas; docs e CHANGELOG atualizados; README com a linha de regras; versão em `config.yaml`, `web.py` e CHANGELOG.
-- **Versão 2026.12.1 (pronta, ainda não commitada):** parcelado com parte de terceiro mostra só a sua parte em parcelas, valor por mês, saldo e somatório; a descrição traz a parcela cheia e o valor de terceiro; o desconto continua sobre a parcela cheia (`valor_total` nas linhas). Testes novos em `test_divisao.py`.
+- **Versão 2026.12.3 (publicada; pytest passou com 203 testes):** total da fatura opcional na importação (`total_do_csv`, em `importacao.py`); só "Pagamento recebido" é ignorado (`IGNORAR_RE` em `fatura_nubank.py`), e estorno não vira compra mas diminui o total; compra inteira de terceiro não grava categoria (`_categorias_da_linha`, `_criar_plano_da_compra`, `_gravar_compra`); a receber no padrão "Pessoa · data · descrição" (`_descricao` em `parcelados.py`; reembolso em `cartoes.py`); prévia sem a soma bruta do CSV; testes em `test_total_automatico.py`; CHANGELOG, DOCS e HANDOFF atualizados. Sem mudança de banco.
+- **Versão 2026.12.2 (publicada):** regras de categoria (seção 2b); ícone de regras ao lado de cada categoria e página de edição própria; regras preenchem campos vazios na importação, inclusive em compras já cadastradas e já lançadas; docs e CHANGELOG atualizados; README com a linha de regras; versão em `config.yaml`, `web.py` e CHANGELOG.
+- **Versão 2026.12.1 (publicada):** parcelado com parte de terceiro mostra só a sua parte em parcelas, valor por mês, saldo e somatório; a descrição traz a parcela cheia e o valor de terceiro; o desconto continua sobre a parcela cheia (`valor_total` nas linhas). Testes novos em `test_divisao.py`.
 - **Versão 2026.12.0 (publicada):** cartão vira categoria, com a despesa da fatura nela (`tag_do_cartao`, backfill em `db.py`); seções Pessoas, Recorrentes e Categorias recolhidas; cores do Início só nas linhas; parcelado dividido editável em Parcelados e na fatura (`editar_divisao`); exclusão de parcelado pela fatura (`apagar_parcelado`); prévia ordenada por situação, com o desconto na mesma linha; a receber nos gráficos e cartões de categoria e pessoa, em laranja, e opção "não soma no total" removida; terceiro à mão com nome, mês e cartão ("Maria · fatura dez/2026 · Nubank José"); seções recolhidas em Parcelados, Recorrentes, Cartões e Início; comparação de pessoa sem diferenciar maiúsculas; changelog e DOCS atualizados. README sem mudança (lista de funcionalidades não mudou).
 - **Versão 2026.11.2 (pronta para testes, ainda não publicada):** fatura de cartão com reembolso (seção 3b); edição de compras; campo Terceiros removido do Início; documentação de duplicados (`DOCS.md`, README); testes em `test_faturas.py`, `test_fatura_reembolso.py`, `test_correcoes_reembolso.py`, `test_cartoes.py` e `test_rotas.py`.
 - **Versão 0.0.20** (mesclada na principal). Testes OK.
@@ -145,6 +146,9 @@ Regras de nome:
 - Scripts de demonstração: `seed_demo.py`, `seed_investimentos.py` e os CSV `fatura_nov.csv` e `fatura_dez.csv`.
 
 ## 6. Falta fazer
+
+11. **Refatoração** (análise feita em dezembro/2026): primeiro testes de fumaça das telas (GET em todas e os POSTs principais); depois remover o código sem uso (`quitar_uma_parcela`, `set_third_party`, `_pessoa_da_tx`) e unir a leitura do CSV em `fatura_nubank.py`; depois dividir `importacao.py`, `cartoes.py` e `parcelados.py`; por último o frontend (JavaScript inline e macros). Cada etapa em commit separado.
+12. **Lançamentos a receber antigos** mantêm o nome antigo. Regerar se quiser o padrão "Pessoa · data · descrição" neles.
 
 Ordem sugerida. Itens com (usuário) dependem de decisão ou ação sua.
 

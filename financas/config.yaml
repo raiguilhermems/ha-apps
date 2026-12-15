@@ -1,5 +1,5 @@
 name: FinHome
-version: "2026.12.2"
+version: "2026.12.3"
 slug: finhome
 description: Controle financeiro pessoal local com gestão de receitas, despesas, parcelados, importação de fatura Nubank, cartões e investimentos.
 arch:
