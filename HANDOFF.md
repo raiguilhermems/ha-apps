@@ -1,6 +1,6 @@
 # HANDOFF — FinHome (antes Finanças; app de finanças pessoais para Home Assistant)
 
-Use este arquivo para retomar o projeto em um novo chat. Estado em 17/12/2026 (versão 2026.12.4 pronta, ainda não publicada; 2026.12.3 publicada; 2026.12.0 a 2026.12.2 também publicadas; próxima versão planejada: separar a prévia da fatura por final de cartão, com as notificações de compra do iPhone por webhook, seção 6a).
+Use este arquivo para retomar o projeto em um novo chat. Estado em 17/12/2026 (versão 2026.12.4 mergeada no `main` (docs no PR #2, código no PR #3); tag `v2026.12.4` pendente de push; 2026.12.3 e anteriores publicadas; próxima versão planejada: 2026.12.5, separar a prévia da fatura por final de cartão, com as notificações de compra do iPhone por webhook, seção 6a).
 
 ## 1. Arquitetura e stack
 
@@ -155,7 +155,7 @@ Regras de nome:
 
 Ordem sugerida. Itens com (usuário) dependem de decisão ou ação sua.
 
-0. **Próxima versão:** separar a prévia da fatura por final de cartão, a partir das notificações de compra do iPhone (webhook). Desenho na seção 6a, revisto em 17/12/2026; código ainda não iniciado.
+0. **Próxima versão (2026.12.5):** separar a prévia da fatura por final de cartão, a partir das notificações de compra do iPhone (webhook). Desenho na seção 6a, revisto em 17/12/2026; código ainda não iniciado.
 1. ~~**Mensagem de categoria em parcelados**~~ feito na 0.0.22 (a mensagem real vem do servidor).
 2. ~~**Hiperlink da recorrente** no Início~~ já existia (`cat_pill` em `_macros.html`), conferido na 2026.11.1. Em Recorrentes, ainda não conferido.
 3. **Tela de evolução mensal da recorrente:** ver salário, luz, gás ao longo dos meses (todos os meses ou um período).
@@ -178,9 +178,9 @@ Ordem sugerida. Itens com (usuário) dependem de decisão ou ação sua.
    - Recorrentes já cadastradas com cartão mantêm o dia antigo até serem editadas. Lançamentos já gerados também mantêm a data antiga.
    - Lacunas de teste: não há testes HTTP para os POSTs de cartões, importação e investimentos. Não há teste para `soma_categoria_periodo`.
 
-## 6a. Próxima versão: final do cartão nas notificações e prévia da fatura por cartão
+## 6a. Próxima versão 2026.12.5: final do cartão nas notificações e prévia da fatura por cartão
 
-Status: desenho em revisão (17/12/2026), sem código. Substitui o desenho de 15/12/2026, que era uma tela separada de estimativa ("Prévia do mês").
+Status: planejado para 2026.12.5 (17/12/2026), sem código. O evento do iOS traz descrição da compra, data, valor e final do cartão; o final liga-se aos cartões cadastrados (tabela `cartao_final`) para separar as compras na prévia. Substitui o desenho de 15/12/2026, que era uma tela separada de estimativa ("Prévia do mês").
 
 **Objetivo:** na prévia de importação da fatura do Nubank, separar as compras pelo final do cartão que as fez (titular, adicional, cartão novo). O final vem das notificações de compra que chegam ao iPhone e são enviadas ao FinHome por atalho do iOS.
 
