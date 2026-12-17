@@ -6,7 +6,7 @@ from sqlmodel import select
 
 from app.models import Account, FaturaCartao, FaturaItem, ImportacaoIgnorada, Transaction
 from app.services.cartoes import criar, editar_item, excluir_item
-from app.services.fatura_nubank import ler_fatura_completa
+from ofx_fixtures import ler_fatura_completa
 from app.services.importacao import diferenca_total, gravar, montar_previa
 from app.services.summary import monthly_summary
 
@@ -155,8 +155,8 @@ def test_reembolso_tem_nome_da_compra_e_data(session):
     gravar(session, "Nubank", VENC, _itens(previa, {0: (True, "Ana")}), total_cents=15000)
     session.commit()
     (reembolso,) = _reembolsos(session)
-    # Nome de quem paga · nome da compra · data da compra (o link para a fatura fica no Início)
-    assert reembolso.description == "Ana · 02/11/2026 · Mercado Teste"
+    # Nome de quem paga · nome da compra (a data já aparece na coluna de vencimento)
+    assert reembolso.description == "Ana · Mercado Teste"
 
 
 def test_editar_compra_para_terceiro_cria_reembolso(session):

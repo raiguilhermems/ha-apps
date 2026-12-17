@@ -5,7 +5,7 @@ from datetime import date
 from sqlmodel import select
 
 from app.models import DescontoAntecipacao, FaturaItem, InstallmentPlan, Transaction
-from app.services.fatura_nubank import ler_descontos, ler_fatura_completa
+from ofx_fixtures import ler_descontos, ler_fatura_completa
 from app.services.importacao import analisar_fatura, diferenca_total, gravar, montar_previa, secoes_previa
 from app.services.parcelados import delete_plan
 from app.services.util import add_months, current_month

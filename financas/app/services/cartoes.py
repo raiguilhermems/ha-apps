@@ -1,7 +1,7 @@
 """Cartões: cadastro, fatura mensal, compras da fatura e pagamento.
 
 Modelo de reembolso:
-- o total da fatura é digitado por você (não vem do CSV);
+- o total da fatura vem do arquivo (BALAMT), salvo se você digitar outro;
 - cada compra da fatura é sua ou de terceiro (campo "destino");
 - o que é de terceiro sai da sua despesa: a despesa da fatura no Início é o líquido
   (total menos terceiros). O líquido também fica guardado na fatura, para o histórico;
@@ -301,7 +301,7 @@ _PARCELA_RE = re.compile(r"Parcela\s+(\d+)\s*/\s*(\d+)", re.IGNORECASE)
 
 
 def _texto_parcela(item: FaturaItem) -> str:
-    """Número da parcela como veio no CSV ("3/10"), ou vazio se a compra não é parcelada."""
+    """Número da parcela como veio na fatura ("3/10"), ou vazio se a compra não é parcelada."""
     achado = _PARCELA_RE.search(item.nome_original or "")
     return f"{achado.group(1)}/{achado.group(2)}" if achado else ""
 
@@ -442,11 +442,7 @@ def recalcular(session: Session, cartao: Account, fatura: FaturaCartao) -> None:
             i.pessoa,
             i.descricao
             if i.kind == "manual"  # já traz nome, mês e cartão
-            else (
-                f"{nome_proprio(i.pessoa)}"
-                + (f" · {i.data_compra.strftime('%d/%m/%Y')}" if i.data_compra else "")
-                + f" · {i.descricao}"
-            ),
+            else f"{nome_proprio(i.pessoa)} · {i.descricao}",
             i.valor_cents,
         )
         for i in itens
@@ -557,7 +553,7 @@ def editar_item(
     Parcelado com valor de terceiro (dividido): só a parte dele é de terceiro; o resto segue sua.
 
     Parcelado também: a mudança vai para o plano, que atualiza as parcelas pendentes.
-    O valor da compra vem do CSV e não muda aqui.
+    O valor da compra vem da fatura e não muda aqui.
     """
     item = _item_da_fatura(session, fatura, item_id)
     descricao = " ".join(descricao.split())
@@ -676,7 +672,7 @@ def excluir_item(session: Session, cartao: Account, fatura: FaturaCartao, item_i
     """Tira uma compra da fatura (à vista ou à mão). Se for de terceiro, o reembolso dela sai.
 
     Compra à vista removida vai para o histórico de ignoradas, para não voltar como nova
-    quando o mesmo CSV for importado de novo.
+    quando o mesmo arquivo for importado de novo.
     """
     item = _item_da_fatura(session, fatura, item_id)
     if item.kind == "parcelado":

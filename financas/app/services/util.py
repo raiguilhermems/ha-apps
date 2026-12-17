@@ -46,6 +46,12 @@ def parse_brl(text: str) -> int:
     return round(float(t) * 100)
 
 
+def campo_brl(cents: int) -> str:
+    """1234567 -> '12.345,67', para preencher um campo de texto que parse_brl lê de volta."""
+    s = f"{abs(cents) / 100:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return ("-" if cents < 0 else "") + s
+
+
 def fmt_brl(cents: int) -> str:
     s = f"{abs(cents) / 100:,.2f}"  # 1,234.56
     s = s.replace(",", "X").replace(".", ",").replace("X", ".")  # 1.234,56
@@ -56,6 +62,18 @@ def mes_curto(ref: str) -> str:
     """'2026-02' -> 'fev/2026'."""
     y, m = ref.split("-")
     return f"{MESES[int(m) - 1]}/{y}"
+
+
+MESES_LONGOS = [
+    "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+    "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+]
+
+
+def mes_longo(ref: str) -> str:
+    """'2026-12' -> 'dezembro 2026'."""
+    y, m = ref.split("-")
+    return f"{MESES_LONGOS[int(m) - 1]} {y}"
 
 
 PARTICULAS = {"de", "da", "do", "das", "dos", "e"}

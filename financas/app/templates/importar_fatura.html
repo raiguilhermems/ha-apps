@@ -26,10 +26,7 @@
       <fieldset class="bloco">
         <legend>1. Fatura</legend>
         <div class="grid" style="--cols: 4">
-          <label class="span2">Arquivo CSV da fatura<input type="file" name="arquivo" accept=".csv,text/csv" required></label>
-          <label>Total da fatura (R$, opcional)<input name="total" placeholder="vazio = o app soma"></label>
-          <label>Pago por terceiro, à mão (R$)<input name="terceiro_manual" placeholder="0,00"></label>
-          <label>Quem pagou (à mão)<input name="pessoa_manual" placeholder="Ana"></label>
+          <label class="span2">Arquivo OFX da fatura<input type="file" name="arquivo" accept=".ofx,application/x-ofx" required></label>
           <label>Mês e ano da fatura
             <span class="duo">
               <select name="mes_num">{% for num, nome in meses %}<option value="{{ num }}"{% if num == mes_atual_num %} selected{% endif %}>{{ nome }}</option>{% endfor %}</select>
@@ -37,7 +34,7 @@
             </span>
           </label>
         </div>
-        <p class="aviso todo">Deixe o total em branco: o app soma as compras e desconta estornos e descontos de antecipação. Digite só se quiser conferir com o total impresso no fim da fatura.</p>
+        <p class="muted">O total da fatura, o valor pago por terceiro à mão e quem pagou ficam na prévia, onde você confere antes de gravar.</p>
       </fieldset>
 
       <fieldset class="bloco">

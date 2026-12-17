@@ -9,7 +9,8 @@ from app.main import app
 from app.models import Account, FaturaItem, InstallmentPlan, RegraCategoria, Tag
 from app.routers.categorias import delete_tag, update_tag
 from app.routers.regras_categoria import atualizar_regra_route, criar_regra_route
-from app.services.fatura_nubank import ler_fatura_completa, limpa_nome
+from app.services.fatura_nubank import limpa_nome
+from ofx_fixtures import ler_fatura_completa
 from app.services.importacao import _com_regra, analisar_fatura, gravar, montar_previa
 from app.services.regras_categoria import (
     COMECA,

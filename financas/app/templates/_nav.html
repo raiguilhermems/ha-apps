@@ -1,14 +1,46 @@
-<header class="topbar">
-  <div class="topbar-inner">
+{% macro icone_menu(nome) %}<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{% if nome == 'inicio' %}<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/>{% elif nome == 'cartoes' %}<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/>{% elif nome == 'parcelados' %}<path d="M12 3 3 8l9 5 9-5Z"/><path d="m3 13 9 5 9-5"/>{% elif nome == 'recorrentes' %}<path d="M4 11a8 8 0 0 1 14-4"/><path d="M18 3v4h-4"/><path d="M20 13a8 8 0 0 1-14 4"/><path d="M6 21v-4h4"/>{% elif nome == 'investimentos' %}<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>{% elif nome == 'categorias' %}<path d="M3 12V4h8l10 10-8 8Z"/><circle cx="7.5" cy="7.5" r="1.5"/>{% elif nome == 'configuracoes' %}<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>{% elif nome == 'ocultar' %}<path d="M15 6l-6 6 6 6"/>{% elif nome == 'menu' %}<path d="M4 7h16M4 12h16M4 17h16"/>{% endif %}</svg>{% endmacro %}
+<button type="button" class="menu-abrir" id="menu-abrir" aria-label="Mostrar menu" title="Mostrar menu">{{ icone_menu('menu') }}</button>
+<aside class="sidebar" id="sidebar" aria-label="Menu principal">
+  <div class="sidebar-topo">
     <a class="brand" href="{{ base() }}/"><svg class="brand-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" aria-hidden="true"><rect width="256" height="256" rx="56" fill="#0f1115"/><path d="M128 36 L220 108 V208 a12 12 0 0 1 -12 12 H48 a12 12 0 0 1 -12 -12 V108 Z" fill="none" stroke="#41BDF5" stroke-width="14" stroke-linejoin="round"/><rect x="79" y="130" width="26" height="74" rx="5" fill="#34d399"/><rect x="115" y="100" width="26" height="104" rx="5" fill="#f87171"/><rect x="151" y="116" width="26" height="88" rx="5" fill="#34d399"/></svg><span>FinHome</span></a>
-    <nav class="menu">
-      <a href="{{ base() }}/" class="{{ 'active' if request.url.path == '/' else '' }}">Início</a>
-      <a href="{{ base() }}/recorrentes" class="{{ 'active' if request.url.path.startswith('/recorrentes') else '' }}">Recorrentes</a>
-      <a href="{{ base() }}/parcelados" class="{{ 'active' if request.url.path.startswith('/parcelados') else '' }}">Parcelados</a>
-      <a href="{{ base() }}/investimentos" class="{{ 'active' if request.url.path.startswith('/investimentos') else '' }}">Investimentos</a>
-      <a href="{{ base() }}/categorias" class="{{ 'active' if request.url.path.startswith('/categorias') else '' }}">Categorias</a>
-      <a href="{{ base() }}/cartoes" class="{{ 'active' if request.url.path.startswith('/cartoes') else '' }}">Cartões</a>
-      <a href="{{ base() }}/configuracoes" class="{{ 'active' if request.url.path.startswith('/configuracoes') else '' }}">Configurações</a>
-    </nav>
+    <button type="button" class="menu-ocultar" id="menu-ocultar" aria-label="Ocultar menu" title="Ocultar menu">{{ icone_menu('ocultar') }}</button>
   </div>
-</header>
+  {% set grupos = [
+    ("Movimentos", [
+      ("Início", "/", "inicio"),
+      ("Cartões", "/cartoes", "cartoes"),
+      ("Parcelados", "/parcelados", "parcelados"),
+      ("Recorrentes", "/recorrentes", "recorrentes"),
+      ("Investimentos", "/investimentos", "investimentos"),
+    ]),
+    ("Cadastros", [
+      ("Categorias", "/categorias", "categorias"),
+      ("Configurações", "/configuracoes", "configuracoes"),
+    ]),
+  ] %}
+  <nav class="menu">
+    {% for grupo, itens in grupos %}
+      <p class="menu-grupo">{{ grupo }}</p>
+      {% for rotulo, caminho, icone in itens %}
+        {% set ativo = (request.url.path == '/') if caminho == '/' else request.url.path.startswith(caminho) %}
+        <a href="{{ base() }}{{ caminho }}" class="{{ 'active' if ativo else '' }}"{% if ativo %} aria-current="page"{% endif %}>{{ icone_menu(icone) }}<span>{{ rotulo }}</span></a>
+      {% endfor %}
+    {% endfor %}
+  </nav>
+  <div class="sidebar-rodape">FinHome <span>v{{ versao }}</span>{% if repo_url %}<a class="github" href="{{ repo_url }}" target="_blank" rel="noopener" aria-label="Repositório no GitHub" title="Repositório no GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a>{% endif %}</div>
+</aside>
+<script>
+(function () {
+  var html = document.documentElement;
+  var estreito = window.matchMedia('(max-width: 900px)');
+  function lembrar(valor) { try { localStorage.setItem('finhome.menu', valor); } catch (e) {} }
+  document.getElementById('menu-abrir').addEventListener('click', function () {
+    if (estreito.matches) { html.classList.toggle('menu-aberto'); }
+    else { html.classList.remove('menu-oculto'); lembrar('aberto'); }
+  });
+  document.getElementById('menu-ocultar').addEventListener('click', function () {
+    if (estreito.matches) { html.classList.remove('menu-aberto'); }
+    else { html.classList.add('menu-oculto'); lembrar('oculto'); }
+  });
+})();
+</script>

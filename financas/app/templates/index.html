@@ -10,8 +10,10 @@
 {% include "_nav.html" %}
 {% import "_macros.html" as m %}
 <div class="wrap">
-  <h1>Início</h1>
-  {{ m.mesnav(base() ~ '/', ref) }}
+  <div class="cabeca">
+    <h1>Início</h1>
+    {{ m.mesnav(base() ~ '/', ref) }}
+  </div>
 
   {% if erro %}{{ m.erro(erro) }}{% endif %}
 
@@ -101,7 +103,11 @@
       </tr>
 {% endmacro %}
 {% macro tabela_lanc(lista) %}
-<table>
+{# Mesmas larguras nas três tabelas (Receitas, Despesas, Terceiros), para as colunas ficarem alinhadas #}
+<table class="lanc" style="table-layout: fixed; width: 100%;">
+  <colgroup>
+    <col style="width: 11%;"><col style="width: 33%;"><col style="width: 15%;"><col style="width: 14%;"><col style="width: 13%;"><col style="width: 14%;">
+  </colgroup>
   <thead><tr><th>Vencimento</th><th class="desc">Descrição</th><th>Categorias</th><th>Valor</th><th>Status</th><th>Ações</th></tr></thead>
   <tbody>
   {% for t in lista %}{{ linha_lanc(t) }}

@@ -87,10 +87,8 @@
   <p class="muted">Cartão: <strong>{{ cartao }}</strong> · Vencimento: <strong>{{ vencimento.strftime('%d/%m/%Y') }}</strong></p>
 
   <div class="panel">
-    <p>Total da fatura: <strong>{{ total_cents | brl }}</strong>{% if soma_descontos %} · descontos por antecipação: <strong class="ok">{{ soma_descontos | brl }}</strong>{% endif %}{% if soma_estornos %} · estornos: <strong>{{ soma_estornos | brl }}</strong>{% endif %}</p>
-    {% if diferenca %}
-      <p class="aviso">A soma do CSV difere do total informado em {{ diferenca | abs | brl }}. É só um aviso: vale o total informado. A diferença costuma ser um pagamento, um estorno ou uma compra fora do arquivo.</p>
-    {% endif %}
+    <p>Total da fatura: <strong>{{ total_cents | brl }}</strong>{% if total_do_arquivo %} <span class="muted">(saldo do arquivo)</span>{% endif %}{% if soma_descontos %} · descontos por antecipação: <strong class="ok">{{ soma_descontos | brl }}</strong>{% endif %}{% if soma_estornos %} · estornos: <strong>{{ soma_estornos | brl }}</strong>{% endif %}</p>
+    <p id="aviso-diferenca" class="aviso"{% if not diferenca %} hidden{% endif %}>A soma das compras do arquivo difere do total em <span id="valor-diferenca">{{ diferenca | abs | brl }}</span>. É só um aviso: vale o total informado. A diferença costuma ser um pagamento, um estorno ou uma compra fora do arquivo.</p>
     <div class="legenda">
       <span class="tag tag-nova">nova</span>
       <span class="tag tag-adiantada">adiantada</span>
@@ -106,11 +104,17 @@
 
   <form method="post" action="{{ base() }}/cartoes/importar/confirmar">
     <input type="hidden" name="cartao" value="{{ cartao }}">
-    <textarea name="csv_texto" hidden>{{ csv_texto }}</textarea>
+    <textarea name="arquivo_texto" hidden>{{ arquivo_texto }}</textarea>
     <input type="hidden" name="vencimento" value="{{ vencimento.isoformat() }}">
-    <input type="hidden" name="total_fatura" value="{{ total_cents }}">
-    <input type="hidden" name="terceiro_manual" value="{{ terceiro_manual or '' }}">
-    <input type="hidden" name="pessoa_manual" value="{{ pessoa_manual or '' }}">
+
+    <div class="panel">
+      <div class="grid" style="--cols: 3">
+        <label>Total da fatura (R$)<input id="total-fatura" name="total_fatura" value="{{ total_texto }}" inputmode="decimal" required data-soma="{{ soma_cents }}"></label>
+        <label>Pago por terceiro, à mão (R$)<input name="terceiro_manual" value="{{ terceiro_manual or '' }}" placeholder="0,00"></label>
+        <label>Quem pagou (à mão)<input name="pessoa_manual" value="{{ pessoa_manual or '' }}" placeholder="Ana" list="pessoas"></label>
+      </div>
+      <p class="muted">{% if total_do_arquivo %}O total vem preenchido com o saldo do arquivo. Edite se quiser outro valor.{% else %}Edite o total se quiser outro valor.{% endif %} O valor de terceiro à mão sai da sua despesa da fatura; só informe se não for uma compra lançada na prévia.</p>
+    </div>
     {% if dia_novo %}<input type="hidden" name="dia_novo" value="{{ dia_novo }}">{% endif %}
     {% if fechamento_novo %}<input type="hidden" name="fechamento_novo" value="{{ fechamento_novo }}">{% endif %}
 
@@ -225,6 +229,26 @@
   </form>
 </div>
 <script>
+(function () {
+  var total = document.getElementById('total-fatura');
+  var aviso = document.getElementById('aviso-diferenca');
+  var valor = document.getElementById('valor-diferenca');
+  if (!total || !aviso || !valor) return;
+  var soma = Number(total.dataset.soma);
+  function centavos(texto) {
+    var t = texto.replace(/R\$|\s/g, '').replace(/\./g, '').replace(',', '.');
+    var v = parseFloat(t);
+    return isNaN(v) ? null : Math.round(v * 100);
+  }
+  function atualiza() {
+    var c = centavos(total.value);
+    if (c === null) { aviso.hidden = true; return; }
+    var diferenca = c - soma;
+    aviso.hidden = Math.abs(diferenca) <= 1;
+    valor.textContent = 'R$\u00a0' + (Math.abs(diferenca) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+  total.addEventListener('input', atualiza);
+})();
 document.querySelectorAll('input[name^="terceiro_"]').forEach(function (cb) {
   var campo = document.getElementById('pessoa-' + cb.name.slice('terceiro_'.length));
   if (!campo) return;
