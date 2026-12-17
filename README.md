@@ -10,7 +10,7 @@ Controle financeiro pessoal para o Home Assistant. Roda como add-on, guarda os d
 - Recorrentes com valor fixo ou variável
 - Parcelados de cartão, boleto, carnê ou financiamento
 - Estimativa de desconto para quitar parcelas antes do vencimento, com taxa configurável
-- Importação da fatura do Nubank (CSV), com prévia antes de gravar
+- Importação da fatura do Nubank (OFX), com prévia antes de gravar. O total vem do saldo do arquivo e pode ser editado na prévia
 - Regras de categoria que preenchem as categorias da importação, pelo nome da compra
 - Cartões com vencimento e fechamento da fatura, com lançamento da fatura e quitação das parcelas do cartão
 - Categorias com relatório mensal
@@ -18,6 +18,7 @@ Controle financeiro pessoal para o Home Assistant. Roda como add-on, guarda os d
 - Início com Receitas, Despesas e Terceiros (a receber) em seções recolhíveis
 - Investimentos com histórico e gráfico de evolução
 - Backup e importação do banco pela própria interface
+- Menu lateral recolhível, com a versão e o link do repositório no rodapé
 
 ## Telas
 
@@ -83,7 +84,7 @@ PYTHONPATH=. FINANCAS_DB=./demo.db uv run python scripts/seed_investimentos.py
 FINANCAS_DB=./demo.db uv run uvicorn app.main:app --port 8001
 ```
 
-Os arquivos de fatura fictícia para testar a importação estão em `financas/scripts/demo/`.
+Os arquivos OFX de fatura fictícia para testar a importação estão em `financas/scripts/demo/`.
 
 Para gerar as capturas de tela da pasta `docs/`, veja o cabeçalho de `financas/scripts/capturar_telas.py`.
 

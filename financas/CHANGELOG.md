@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026.12.4 — 16/12/2026
+
+- Importação: a fatura do Nubank agora é lida pelo **arquivo OFX**, não mais pelo CSV. O CSV foi retirado.
+- Importação: o total da fatura, em branco, vem do saldo do próprio arquivo (BALAMT). Se você digitar outro, ele vale.
+- Importação: o total da fatura, o valor de terceiro à mão e quem pagou saíram da tela de envio e ficaram na prévia. O total vem preenchido com o saldo do arquivo (BALAMT) e pode ser editado ali; o aviso de diferença atualiza ao digitar.
+- Importação: o desconto de antecipação é ligado à compra pelo identificador do OFX (FITID), então funciona mesmo com duas compras de nome igual na mesma fatura.
+- Importação: compras iguais, com identificadores diferentes, viram planos separados. Planos antigos (importados por CSV) continuam sendo reconhecidos pelo nome.
+- Prévia: a diferença entre a soma das compras e o total só aparece acima de 1 centavo (o banco arredonda).
+- Dependências fixadas em versões exatas (requirements.txt e requirements-dev.txt).
+- Chart.js carregado com verificação de integridade (SRI).
+- Início: os nomes de reembolsos e parcelas a receber saem sem a data repetida ("Pessoa · descrição"); a coluna de vencimento já mostra a data. A fatura continua com o mês ("Pessoa · fatura dez/2026 · Cartão").
+- Início: as tabelas de Receitas, Despesas e Terceiros têm as mesmas larguras de coluna, então ficam alinhadas.
+- Menu: passou de barra no topo para menu lateral, com as páginas em grupos. Ele pode ser ocultado com o botão «; o estado fica salvo no navegador. No celular, o menu abre por cima da tela.
+- Menu: a versão aparece no rodapé do menu lateral.
+- Documentação: README, HANDOFF e DOCS atualizados. O HANDOFF traz o plano da próxima versão: separar a prévia da fatura por final de cartão, com as notificações de compra do iPhone recebidas por webhook.
+- Meses: a navegação ficou num bloco único, com setas, o mês por extenso ("Dezembro 2026") e botão para voltar ao mês atual. É a mesma em todas as telas que têm mês.
+
 ## 2026.12.3 — 15/12/2026
 
 - Importação: o total da fatura é opcional. Em branco, o app soma as compras e desconta estornos e descontos de antecipação. Se você digitar o total, ele vale, e a prévia avisa se a soma do CSV for diferente.

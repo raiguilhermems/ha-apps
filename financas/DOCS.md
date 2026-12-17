@@ -33,7 +33,7 @@ O símbolo ↻ indica um lançamento que veio de uma recorrência.
 
 O saldo fica verde quando é positivo e vermelho quando é negativo.
 
-Use as setas do topo para navegar entre os meses.
+Use as setas ao lado do mês para navegar entre os meses. O botão de atualizar volta ao mês atual.
 
 O gráfico mostra os meses antes e depois do mês em exibição, conforme a configuração em **Configurações**. Meses ainda não fechados aparecem em cor mais clara, e o mês atual tem contorno.
 
@@ -115,10 +115,10 @@ Cartões criados automaticamente por uma parcela ou recorrência podem estar sem
 ### Lançar a fatura de um mês
 
 1. Abra **Cartões** e escolha o mês com as setas.
-2. Em **Total da fatura**, o valor é opcional. Em branco, o app soma as compras do CSV e desconta os estornos e os descontos de antecipação. Se quiser conferir, digite o total impresso no fim da fatura: a prévia avisa se não bater.
+2. O **Total da fatura** vem preenchido com o saldo que está no arquivo OFX. Se quiser outro valor, edite-o na prévia: o aviso aparece se a soma das compras não bater.
 3. Se parte dela é de outra pessoa, que vai te devolver, use uma das duas formas (veja a seção **Como evitar duplicados**):
-   - **Importação do CSV:** marque cada compra como "de outra pessoa", com o nome de quem paga.
-   - **Valor à mão:** em **Pago por terceiro, à mão**, informe o valor e o nome. Só cabe um nome nesse campo.
+   - **Importação do OFX:** marque cada compra como "de outra pessoa", com o nome de quem paga.
+   - **Valor à mão:** na própria prévia, em **Pago por terceiro, à mão**, informe o valor e o nome. Só cabe um nome nesse campo.
 4. Clique em **Lançar fatura**.
 
 Ao salvar, o Início ganha:
@@ -128,7 +128,7 @@ Ao salvar, o Início ganha:
 
 A tela de Cartões mostra só a sua parte no Início. Para ver ou mudar o total, o valor à mão e as compras, use **Editar fatura**. O líquido fica guardado na fatura para o histórico.
 
-O terceiro lançado à mão aparece com o nome, o mês e o cartão, por exemplo "Maria · fatura dez/2026 · Nubank José". Esse é também o nome do reembolso no Início. Os reembolsos de compras à vista e parceladas e as parcelas a receber seguem o padrão "Pessoa · data · descrição": a data é a da compra, no reembolso, e o vencimento da parcela, no a receber. As compras de cada fatura (Vencimento, Parcelada, Adiantada e Terceiros) ficam recolhidas, cada uma com a contagem e o total.
+O terceiro lançado à mão aparece com o nome, o mês e o cartão, por exemplo "Maria · fatura dez/2026 · Nubank José". Esse é também o nome do reembolso no Início. Os reembolsos de compras e as parcelas a receber seguem o padrão "Pessoa · descrição", sem data: a coluna de vencimento já mostra quando cada um cai. As compras de cada fatura (Vencimento, Parcelada, Adiantada e Terceiros) ficam recolhidas, cada uma com a contagem e o total.
 
 No Início, os reembolsos formam um grupo próprio, em **laranja**, entre Receitas e Despesas, com o total "A receber (terceiros)" no resumo. Eles não entram no total de Receitas. Ele **não conta como receita**, nem no saldo nem no gráfico por categoria. A despesa da fatura já está descontada do que é de terceiro, então contar o reembolso de novo faria a conta errada. O reembolso só mostra o que falta receber. Quando a pessoa pagar, marque **Marcar recebido** no Início. Isso não muda o total do mês.
 
@@ -146,16 +146,16 @@ A tela mostra quantas parcelas e recorrências serão quitadas antes de você ma
 
 ### Importar a fatura do Nubank
 
-Em **Parcelados → Importar fatura**, envie o CSV e, se quiser, digite o total da fatura (opcional). A prévia tem duas partes:
+Em **Parcelados → Importar fatura**, envie o arquivo OFX da fatura do Nubank. Na prévia, confira o **Total da fatura** (já vem com o saldo do arquivo; pode editar) e, se for o caso, informe o valor pago por terceiro à mão e quem pagou. A prévia tem duas partes:
 
 - **Parcelados:** cada compra parcelada. Entra como parcelado do cartão, ou a receber se marcar "de outra pessoa".
 - **Compras à vista (vencimento):** compras de uma parcela só. Ficam registradas na fatura, para conferência e categorias (só registro). Marque "de outra pessoa" para gerar um reembolso no vencimento da fatura.
 
-Pagamentos recebidos e créditos do CSV são ignorados. Estornos diminuem o total da fatura. Com total digitado, a prévia compara a soma do CSV com ele e avisa se a diferença for grande. O aviso não impede a gravação, e vale o total digitado. Compra inteira de terceiro não leva categoria, mesmo que as regras ou você tenham colocado uma: só a pessoa conta.
+Pagamentos recebidos são ignorados. Estornos diminuem o total da fatura. A prévia compara a soma das compras com o total e avisa se a diferença for maior que 1 centavo (o banco arredonda). O aviso não impede a gravação, e vale o total que está no campo. Compra inteira de terceiro não leva categoria, mesmo que as regras ou você tenham colocado uma: só a pessoa conta.
 
 Ao reimportar a mesma fatura, as compras já lançadas aparecem como "já lançada" e não são duplicadas. As regras de categoria também preenchem as categorias que estiverem vazias, sem mexer nas que já existem (ver **Categorias**). As compras que você desmarcou ficam como "ignorada antes" e não voltam como novas.
 
-Para mudar uma compra já lançada, use **Editar compras**, na fatura de **Cartões**: você muda o nome, quem paga (sua ou de terceiro) e as categorias, ou remove a compra. O Início é recalculado. Compras parceladas também se editam em **Editar fatura**: nome, categorias e a parte de terceiro (o valor dele) mudam no plano e nas parcelas ainda não pagas, e valem para o parcelado inteiro, como em Parcelados. Para trocar quem paga numa compra dividida, remova a compra e lance de novo pela prévia. Remover um parcelado na fatura apaga o parcelado inteiro, incluindo a parte de terceiro; as parcelas já pagas ficam no histórico. Excluir um parcelado em Parcelados também tira as compras dele das faturas, e isso não é possível se a fatura estiver paga. Em Parcelados, a parcela de um plano seu com parte de terceiro mostra só a sua parte (linhas, valor por mês e saldo), e o cartão diz "parcela de R$ total, R$ x de terceiro". O somatório "Saldo a pagar" conta só a sua parte. O desconto por antecipação continua calculado sobre a parcela inteira. Parcelado de terceiro não volta a ser seu por aqui; para isso, exclua-o em Parcelados. O valor de cada compra vem do CSV e não muda na edição: se estiver errado, exclua a fatura (se não estiver paga) e importe de novo. Uma compra à vista removida não volta como nova numa reimportação do mesmo CSV.
+Para mudar uma compra já lançada, use **Editar compras**, na fatura de **Cartões**: você muda o nome, quem paga (sua ou de terceiro) e as categorias, ou remove a compra. O Início é recalculado. Compras parceladas também se editam em **Editar fatura**: nome, categorias e a parte de terceiro (o valor dele) mudam no plano e nas parcelas ainda não pagas, e valem para o parcelado inteiro, como em Parcelados. Para trocar quem paga numa compra dividida, remova a compra e lance de novo pela prévia. Remover um parcelado na fatura apaga o parcelado inteiro, incluindo a parte de terceiro; as parcelas já pagas ficam no histórico. Excluir um parcelado em Parcelados também tira as compras dele das faturas, e isso não é possível se a fatura estiver paga. Em Parcelados, a parcela de um plano seu com parte de terceiro mostra só a sua parte (linhas, valor por mês e saldo), e o cartão diz "parcela de R$ total, R$ x de terceiro". O somatório "Saldo a pagar" conta só a sua parte. O desconto por antecipação continua calculado sobre a parcela inteira. Parcelado de terceiro não volta a ser seu por aqui; para isso, exclua-o em Parcelados. O valor de cada compra vem da fatura e não muda na edição: se estiver errado, exclua a fatura (se não estiver paga) e importe de novo. Uma compra à vista removida não volta como nova numa reimportação do mesmo arquivo.
 
 ## Como evitar duplicados
 
@@ -167,7 +167,7 @@ Cada valor deve entrar em **um só lugar**. Antes de lançar, veja qual caso é 
 | Compra sua à vista no cartão | Dentro do total da fatura, em Cartões | Não lançar a compra no Início |
 | Compra à vista de outra pessoa, que ela vai te devolver | Importação da fatura, marcando "de outra pessoa" (gera reembolso) | Não informar esse valor também em Pago por terceiro |
 | Compra parcelada de outra pessoa, que ela vai te devolver | Importação da fatura, marcando "de outra pessoa" (Parcelados → A receber) | Não informar esse valor também em Pago por terceiro |
-| Cartão usado por outra pessoa, sem o CSV detalhado | Pago por terceiro à mão, em Cartões, com o total que ela gasta | Não lançar esse valor também como receita avulsa |
+| Cartão usado por outra pessoa, sem a fatura detalhada | Pago por terceiro à mão, em Cartões, com o total que ela gasta | Não lançar esse valor também como receita avulsa |
 | Conta fixa, como luz ou aluguel | Recorrentes | Não criar lançamento manual para o mesmo mês |
 | Total da fatura do cartão | Cartões, em Lançar fatura | Não criar a fatura à mão no Início |
 
