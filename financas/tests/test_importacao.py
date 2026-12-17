@@ -3,7 +3,8 @@ from datetime import date
 from sqlmodel import select
 
 from app.models import ImportacaoIgnorada, InstallmentPlan
-from app.services.fatura_nubank import LinhaFatura, ler_fatura, limpa_nome, valor_para_centavos
+from app.services.fatura_nubank import LinhaFatura, limpa_nome, valor_para_centavos
+from ofx_fixtures import ler_fatura
 from app.services.importacao import gravar, montar_previa
 from app.services.parcelados import create_plan
 

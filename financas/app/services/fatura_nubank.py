@@ -1,39 +1,84 @@
-"""Leitura do CSV da fatura do Nubank. Só compras parceladas entram; pagamentos e estornos são descartados."""
+"""Leitura do OFX da fatura do Nubank (cartão de crédito).
 
-import csv
-import io
+O arquivo é OFX 1.02 (SGML): as tags não são fechadas, e cada lançamento fica entre <STMTTRN> e </STMTTRN>.
+O conteúdo vem em UTF-8, mesmo que o cabeçalho diga CHARSET:1252; por isso tentamos UTF-8 antes de cp1252.
+
+Como o arquivo é classificado:
+- compra (à vista ou parcelada): TRNAMT negativo; o valor da compra é o módulo.
+- "Desconto Antecipação <loja>": crédito que reduz a fatura; liga-se à compra pelo FITID.
+- 'Estorno de "<loja>" (<nome>)': crédito que devolve valor; diminui o total.
+- "Pagamento recebido": pagamento da fatura; é ignorado.
+- FITID identifica o plano da compra: todas as parcelas de uma compra parcelada têm o mesmo FITID.
+- BALAMT (em LEDGERBAL) é o total da fatura, com sinal negativo no arquivo.
+"""
+
+from __future__ import annotations
+
 import re
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal, InvalidOperation
 
 PARCELA_RE = re.compile(r"Parcela\s+(\d+)\s*/\s*(\d+)", re.IGNORECASE)
 LIMPA_RE = re.compile(r"\s*-?\s*Parcela\s+\d+\s*/\s*\d+", re.IGNORECASE)
 IGNORAR_RE = re.compile(r"^\s*pagamento\s+recebido", re.IGNORECASE)
+DESCONTO_RE = re.compile(r"^desconto\s+antecipa[cç][aã]o\s+", re.IGNORECASE)
+ESTORNO_RE = re.compile(r"^estorno\b", re.IGNORECASE)
+ESTORNO_DE_RE = re.compile(r"^estorno\s+de\s+[\"“]?(.+?)[\"”]?\s*(\(.*\))?\s*$", re.IGNORECASE)
+
+_LANCAMENTO_RE = re.compile(r"<STMTTRN>(.*?)</STMTTRN>", re.S)
+_TAG_RE = re.compile(r"<(\w+)>([^<\r\n]*)")
+_BALAMT_RE = re.compile(r"<BALAMT>([^<\s]+)")
 
 
 @dataclass
 class LinhaFatura:
     data: date  # data da compra
-    nome_original: str  # título como vem no CSV (usado para reconhecer duplicidades)
+    nome_original: str  # título como vem no arquivo (usado para reconhecer duplicidades)
     nome: str  # título limpo, sem "Parcela x/y"
     parcela: int  # parcela atual, como aparece na fatura
     total: int  # total de parcelas
     valor_cents: int  # valor de cada parcela (ou da compra à vista)
     parcelado: bool = True  # False: compra à vista (vencimento), só para registro
+    fitid: str = ""  # identificador do plano da compra no banco (igual em todas as parcelas)
+
+
+@dataclass
+class DescontoLinha:
+    data: date
+    nome_original: str  # memo como vem no arquivo
+    nome: str  # estabelecimento, sem o prefixo "Desconto Antecipação"
+    valor_cents: int  # quanto foi descontado (sempre positivo)
+    fitid: str = ""  # liga o desconto à compra (mesmo FITID das parcelas)
+
+
+@dataclass
+class EstornoLinha:
+    data: date
+    nome_original: str
+    nome: str  # estabelecimento da compra estornada
+    valor_cents: int  # valor devolvido, em positivo
+    fitid: str = ""
+
+
+@dataclass
+class _Lancamento:
+    fitid: str
+    data: date
+    memo: str
+    valor_cents: int  # com sinal, como no arquivo: compra negativa, crédito positivo
 
 
 def decodifica(conteudo: bytes) -> str:
-    for codificacao in ("utf-8-sig", "latin-1"):
-        try:
-            return conteudo.decode(codificacao)
-        except UnicodeDecodeError:
-            continue
-    raise ValueError("Arquivo não está em um formato de texto conhecido")
+    try:
+        return conteudo.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return conteudo.decode("cp1252")
 
 
 def valor_para_centavos(texto: str) -> int:
-    t = texto.strip().replace("R$", "").replace(" ", "").replace(" ", "")
+    """Aceita "1.234,56" (brasileiro) e "-1234.56" (OFX)."""
+    t = texto.strip().replace("R$", "").replace(" ", "").replace(" ", "")
     if "," in t:
         t = t.replace(".", "").replace(",", ".")
     try:
@@ -41,15 +86,6 @@ def valor_para_centavos(texto: str) -> int:
     except InvalidOperation:
         raise ValueError(f"Valor inválido: {texto!r}")
     return int((valor * 100).to_integral_value())
-
-
-def data_iso(texto: str) -> date:
-    for formato in ("%Y-%m-%d", "%d/%m/%Y"):
-        try:
-            return datetime.strptime(texto.strip(), formato).date()
-        except ValueError:
-            continue
-    raise ValueError(f"Data inválida: {texto!r}")
 
 
 def limpa_nome(titulo: str) -> str:
@@ -60,27 +96,44 @@ def chave_nome(nome: str) -> str:
     return " ".join(nome.lower().split())
 
 
-def _ler(conteudo: bytes, so_parcelados: bool) -> list[LinhaFatura]:
-    texto = decodifica(conteudo)
-    primeira = texto.splitlines()[0] if texto.strip() else ""
-    separador = ";" if primeira.count(";") > primeira.count(",") else ","
-    leitor = csv.DictReader(io.StringIO(texto), delimiter=separador)
-    colunas = {c.strip().lower(): c for c in (leitor.fieldnames or [])}
-    if not {"date", "title", "amount"} <= set(colunas):
-        raise ValueError("CSV sem as colunas date, title e amount")
+def _data_ofx(texto: str) -> date:
+    t = texto.strip()[:8]  # AAAAMMDD, antes do horário e do fuso
+    return date(int(t[:4]), int(t[4:6]), int(t[6:8]))
 
+
+def _tags(bloco: str) -> dict[str, str]:
+    return {k: v.strip() for k, v in _TAG_RE.findall(bloco)}
+
+
+def _lancamentos(conteudo: bytes) -> list[_Lancamento]:
+    texto = decodifica(conteudo)
+    if "<OFX>" not in texto.upper():
+        raise ValueError("Arquivo sem os dados da fatura. Confira se é o OFX da fatura do Nubank.")
+    saida = []
+    for bloco in _LANCAMENTO_RE.findall(texto):
+        t = _tags(bloco)
+        try:
+            saida.append(
+                _Lancamento(
+                    fitid=t.get("FITID", ""),
+                    data=_data_ofx(t["DTPOSTED"]),
+                    memo=t.get("MEMO", "").strip(),
+                    valor_cents=valor_para_centavos(t["TRNAMT"]),
+                )
+            )
+        except (KeyError, ValueError):
+            raise ValueError("Lançamento sem data ou valor no OFX. Confira o arquivo.")
+    return saida
+
+
+def _compras(conteudo: bytes, so_parcelados: bool) -> list[LinhaFatura]:
     linhas: list[LinhaFatura] = []
-    for row in leitor:
-        titulo = (row[colunas["title"]] or "").strip()
-        if not titulo or IGNORAR_RE.search(titulo) or ESTORNO_RE.match(titulo):
-            continue  # estorno não é compra: ele diminui o total (ler_estornos)
-        texto_valor = (row[colunas["amount"]] or "").strip()
-        if texto_valor.startswith("-"):
-            continue
-        valor = valor_para_centavos(texto_valor)
-        if valor <= 0:
-            continue
-        m = PARCELA_RE.search(titulo)
+    for l in _lancamentos(conteudo):
+        memo = l.memo
+        if l.valor_cents >= 0 or IGNORAR_RE.search(memo) or ESTORNO_RE.match(memo) or DESCONTO_RE.match(memo):
+            continue  # crédito não é compra: pagamento, estorno e desconto têm leitores próprios
+        valor = -l.valor_cents
+        m = PARCELA_RE.search(memo)
         if m:
             parcela, total = int(m.group(1)), int(m.group(2))
             if not 1 <= parcela <= total:
@@ -92,13 +145,14 @@ def _ler(conteudo: bytes, so_parcelados: bool) -> list[LinhaFatura]:
             parcela, total, parcelado = 0, 0, False
         linhas.append(
             LinhaFatura(
-                data=data_iso(row[colunas["date"]]),
-                nome_original=titulo,
-                nome=limpa_nome(titulo),
+                data=l.data,
+                nome_original=memo,
+                nome=limpa_nome(memo),
                 parcela=parcela,
                 total=total,
                 valor_cents=valor,
                 parcelado=parcelado,
+                fitid=l.fitid,
             )
         )
     return linhas
@@ -106,102 +160,56 @@ def _ler(conteudo: bytes, so_parcelados: bool) -> list[LinhaFatura]:
 
 def ler_fatura(conteudo: bytes) -> list[LinhaFatura]:
     """Só as compras parceladas (usado pelo cadastro de parcelados)."""
-    return _ler(conteudo, so_parcelados=True)
+    return _compras(conteudo, so_parcelados=True)
 
 
 def ler_fatura_completa(conteudo: bytes) -> list[LinhaFatura]:
-    """Todas as compras da fatura, parceladas e à vista. Pagamentos recebidos, estornos e créditos saem."""
-    return _ler(conteudo, so_parcelados=False)
-
-
-DESCONTO_RE = re.compile(r"^desconto\s+antecipa[cç][aã]o\s+", re.IGNORECASE)
-
-
-@dataclass
-class DescontoLinha:
-    data: date
-    nome_original: str  # título como vem no CSV
-    nome: str  # estabelecimento, sem o prefixo "Desconto Antecipação"
-    valor_cents: int  # quanto foi descontado (sempre positivo)
-
-
-ESTORNO_RE = re.compile(r"^estorno\b", re.IGNORECASE)
-ESTORNO_DE_RE = re.compile(r"^estorno\s+de\s+[\"“]?(.+?)[\"”]?\s*(\(.*\))?\s*$", re.IGNORECASE)
-
-
-@dataclass
-class EstornoLinha:
-    data: date
-    nome_original: str  # título como vem no CSV
-    nome: str  # estabelecimento da compra estornada, sem "Estorno de", aspas e "(loja)"
-    valor_cents: int  # valor devolvido, em positivo
-
-
-def ler_estornos(conteudo: bytes) -> list[EstornoLinha]:
-    """Estornos do CSV. Só para conhecimento: não viram compra nem entram na importação."""
-    texto = decodifica(conteudo)
-    primeira = texto.splitlines()[0] if texto.strip() else ""
-    separador = ";" if primeira.count(";") > primeira.count(",") else ","
-    leitor = csv.DictReader(io.StringIO(texto), delimiter=separador)
-    colunas = {c.strip().lower(): c for c in (leitor.fieldnames or [])}
-    if not {"date", "title", "amount"} <= set(colunas):
-        raise ValueError("CSV sem as colunas date, title e amount")
-
-    saida: list[EstornoLinha] = []
-    for row in leitor:
-        titulo = (row[colunas["title"]] or "").strip()
-        if not ESTORNO_RE.match(titulo):
-            continue
-        texto_valor = (row[colunas["amount"]] or "").strip()
-        if not texto_valor:
-            continue
-        valor = abs(valor_para_centavos(texto_valor))
-        if valor <= 0:
-            continue
-        m = ESTORNO_DE_RE.match(titulo)
-        nome = limpa_nome(m.group(1)) if m else limpa_nome(titulo)
-        saida.append(
-            EstornoLinha(
-                data=data_iso(row[colunas["date"]]),
-                nome_original=titulo,
-                nome=nome,
-                valor_cents=valor,
-            )
-        )
-    return saida
+    """Todas as compras da fatura, parceladas e à vista. Pagamentos, estornos e descontos saem."""
+    return _compras(conteudo, so_parcelados=False)
 
 
 def ler_descontos(conteudo: bytes) -> list[DescontoLinha]:
-    """Descontos por antecipação do CSV: uma linha por estabelecimento, com a soma do desconto.
-
-    Vêm com valor negativo no arquivo; aqui saem em positivo. ler_fatura_completa ignora essas linhas.
-    """
-    texto = decodifica(conteudo)
-    primeira = texto.splitlines()[0] if texto.strip() else ""
-    separador = ";" if primeira.count(";") > primeira.count(",") else ","
-    leitor = csv.DictReader(io.StringIO(texto), delimiter=separador)
-    colunas = {c.strip().lower(): c for c in (leitor.fieldnames or [])}
-    if not {"date", "title", "amount"} <= set(colunas):
-        raise ValueError("CSV sem as colunas date, title e amount")
-
-    saida: list[DescontoLinha] = []
-    for row in leitor:
-        titulo = (row[colunas["title"]] or "").strip()
-        m = DESCONTO_RE.match(titulo)
-        if not m:
-            continue
-        texto_valor = (row[colunas["amount"]] or "").strip()
-        if not texto_valor:
-            continue
-        valor = abs(valor_para_centavos(texto_valor))
-        if valor <= 0:
+    """Descontos por antecipação. Uma linha por desconto, com o FITID da compra a que se refere."""
+    saida = []
+    for l in _lancamentos(conteudo):
+        m = DESCONTO_RE.match(l.memo)
+        if not m or l.valor_cents <= 0:
             continue
         saida.append(
             DescontoLinha(
-                data=data_iso(row[colunas["date"]]),
-                nome_original=titulo,
-                nome=limpa_nome(titulo[m.end():]),
-                valor_cents=valor,
+                data=l.data,
+                nome_original=l.memo,
+                nome=limpa_nome(l.memo[m.end():]),
+                valor_cents=l.valor_cents,
+                fitid=l.fitid,
             )
         )
     return saida
+
+
+def ler_estornos(conteudo: bytes) -> list[EstornoLinha]:
+    """Estornos. Diminuem o total da fatura, mas não viram compra."""
+    saida = []
+    for l in _lancamentos(conteudo):
+        if not ESTORNO_RE.match(l.memo) or l.valor_cents <= 0:
+            continue
+        m = ESTORNO_DE_RE.match(l.memo)
+        nome = limpa_nome(m.group(1)) if m else limpa_nome(l.memo)
+        saida.append(
+            EstornoLinha(
+                data=l.data,
+                nome_original=l.memo,
+                nome=nome,
+                valor_cents=l.valor_cents,
+                fitid=l.fitid,
+            )
+        )
+    return saida
+
+
+def ler_saldo(conteudo: bytes) -> int | None:
+    """Total da fatura pelo BALAMT, em centavos e positivo. None se o arquivo não traz o saldo."""
+    m = _BALAMT_RE.search(decodifica(conteudo))
+    if not m:
+        return None
+    return -valor_para_centavos(m.group(1))

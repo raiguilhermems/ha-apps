@@ -50,6 +50,7 @@ class InstallmentPlan(SQLModel, table=True):
     installments_total: int
     first_due_month: str  # AAAA-MM
     origem_csv: str = ""  # nome limpo da compra na fatura importada (para reconhecer duplicidades)
+    origem_fitid: str = ""  # FITID do OFX da fatura de onde o plano veio (identifica a compra no banco)
     due_day: int = 10
     tags_text: str = ""
     generated_until: Optional[str] = None  # AAAA-MM, último mês já gerado
@@ -122,13 +123,13 @@ class FaturaItem(SQLModel, table=True):
     categorias: str = ""  # só para registro
     plan_id: Optional[int] = Field(default=None, foreign_key="installment_plan.id")
     data_compra: Optional[date] = None
-    nome_original: str = ""  # título como veio no CSV (reconhece duplicidades)
+    nome_original: str = ""  # título como veio na fatura importada (reconhece duplicidades)
 
 
 class DescontoAntecipacao(SQLModel, table=True):
     """Desconto que o banco deu ao quitar parcelas antes do vencimento, por plano e mês da fatura.
 
-    O CSV traz a soma por estabelecimento; por isso o valor fica no plano, e não por parcela.
+    A fatura traz a soma por estabelecimento; por isso o valor fica no plano, e não por parcela.
     Uma linha por plano e fatura: reimportar a mesma fatura atualiza o valor, sem duplicar.
     """
 

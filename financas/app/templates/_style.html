@@ -1,4 +1,14 @@
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiI+CiAgPCEtLSBGdW5kbzogbWVzbW8gZXNjdXJvIGRvIGFwcCAtLT4KICA8cmVjdCB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiIgcng9IjU2IiBmaWxsPSIjMGYxMTE1Ii8+CiAgPCEtLSBDYXNhOiBzaWxodWV0YSBkbyBIb21lIEFzc2lzdGFudCwgZW0gY2lhbm8gLS0+CiAgPHBhdGggZD0iTTEyOCAzNiBMMjIwIDEwOCBWMjA4IGExMiAxMiAwIDAgMSAtMTIgMTIgSDQ4IGExMiAxMiAwIDAgMSAtMTIgLTEyIFYxMDggWiIKICAgICAgICBmaWxsPSJub25lIiBzdHJva2U9IiM0MUJERjUiIHN0cm9rZS13aWR0aD0iMTQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KICA8IS0tIEJhcnJhcyBtYWlvcmVzLCBjZW50cmFsaXphZGFzIG5hIGNhc2E6IHJlY2VpdGEgZW0gdmVyZGUsIGRlc3Blc2EgZW0gdmVybWVsaG8gLS0+CiAgPHJlY3QgeD0iNzkiIHk9IjEzMCIgd2lkdGg9IjI2IiBoZWlnaHQ9Ijc0IiByeD0iNSIgZmlsbD0iIzM0ZDM5OSIvPgogIDxyZWN0IHg9IjExNSIgeT0iMTAwIiB3aWR0aD0iMjYiIGhlaWdodD0iMTA0IiByeD0iNSIgZmlsbD0iI2Y4NzE3MSIvPgogIDxyZWN0IHg9IjE1MSIgeT0iMTE2IiB3aWR0aD0iMjYiIGhlaWdodD0iODgiIHJ4PSI1IiBmaWxsPSIjMzRkMzk5Ii8+Cjwvc3ZnPgo=">
+<script>
+  // Antes de desenhar a página: se o menu foi ocultado no computador, já começa oculto
+  (function () {
+    try {
+      if (localStorage.getItem('finhome.menu') === 'oculto' && !window.matchMedia('(max-width: 900px)').matches) {
+        document.documentElement.classList.add('menu-oculto');
+      }
+    } catch (e) {}
+  })();
+</script>
 <style>
   /* Cores e medidas: mude aqui e vale para todas as telas */
   :root {
@@ -47,43 +57,75 @@
   /* Página */
   .wrap { max-width: 1500px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
 
-  /* Menu superior fixo */
-  .topbar {
-    position: sticky; top: 0; z-index: 10;
-    background: rgba(15, 17, 21, .92); backdrop-filter: blur(8px);
-    border-bottom: 1px solid var(--border);
+  /* Menu lateral: pode ser ocultado; o estado fica no navegador de quem usa */
+  .sidebar {
+    position: fixed; top: 0; bottom: 0; left: 0; width: 232px; z-index: 20;
+    display: flex; flex-direction: column; gap: .75rem; padding: .9rem .75rem 1rem;
+    background: var(--surface); border-right: 1px solid var(--border); overflow-y: auto;
   }
-  .topbar-inner {
-    max-width: 1500px; margin: 0 auto; padding: .6rem 1rem;
-    display: flex; align-items: center; gap: 1.25rem;
-  }
+  .sidebar-topo { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: 0 .25rem; }
   .brand { display: flex; align-items: center; gap: .5rem; font-weight: 700; color: var(--text); white-space: nowrap; }
   .brand:hover { text-decoration: none; }
   .brand-icon { width: 26px; height: 26px; flex: none; }
-  .menu { display: flex; gap: .25rem; overflow-x: auto; scrollbar-width: none; }
-  .menu::-webkit-scrollbar { display: none; }
-  .menu a { color: var(--muted); padding: .4rem .75rem; border-radius: 8px; white-space: nowrap; }
+  .menu-ocultar, .menu-abrir {
+    display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0;
+    border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); color: var(--muted); cursor: pointer;
+  }
+  .menu-ocultar:hover, .menu-abrir:hover { color: var(--text); border-color: var(--accent); }
+  .menu-abrir { display: none; position: fixed; top: 12px; left: 12px; z-index: 21; }
+  .menu { display: flex; flex-direction: column; gap: .15rem; }
+  .menu-grupo {
+    margin: .9rem .6rem .3rem; font-size: .72rem; font-weight: 600;
+    letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+  }
+  .menu a {
+    display: flex; align-items: center; gap: .6rem; padding: .5rem .65rem;
+    border-radius: 8px; color: var(--muted); white-space: nowrap;
+  }
+  .menu a svg { flex: none; }
   .menu a:hover { color: var(--text); background: var(--surface2); text-decoration: none; }
   .menu a.active {
-    color: var(--text); background: var(--surface2); box-shadow: inset 0 -2px 0 var(--accent);
+    color: var(--text); background: var(--surface2); box-shadow: inset 2px 0 0 var(--accent);
   }
+  body { padding-left: 232px; }
+  html.menu-oculto body { padding-left: 0; }
+  html.menu-oculto .sidebar { display: none; }
+  html.menu-oculto .menu-abrir { display: inline-flex; }
 
   /* Navegação de mês: a mesma em todas as telas que têm mês */
   .monthnav {
-    display: flex; align-items: center; justify-content: center;
-    gap: .75rem; margin: .5rem 0 1.25rem;
+    display: inline-flex; align-items: center; gap: .5rem;
+    margin: .5rem 0 1.25rem; max-width: 100%;
   }
-  .monthnav strong { min-width: 9rem; text-align: center; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
-  .monthnav a.seta {
+  .monthnav .mes-atual {
+    display: inline-flex; align-items: center; gap: .55rem; height: 2.5rem;
+    padding: 0 1.1rem; min-width: 13rem; justify-content: center;
+    border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+    color: var(--muted);
+  }
+  .monthnav .mes-atual strong { color: var(--text); font-size: 1rem; font-weight: 600; text-transform: capitalize; font-variant-numeric: tabular-nums; }
+  .monthnav .seta {
     display: inline-flex; align-items: center; justify-content: center;
-    width: 2.25rem; height: 2.25rem; border: 1px solid var(--border); border-radius: 999px;
-    background: var(--surface); color: var(--text); font-size: 1.2rem; line-height: 1;
+    width: 2.5rem; height: 2.5rem; border: 1px solid var(--border); border-radius: 10px;
+    background: var(--surface); color: var(--text);
   }
-  .monthnav a.seta:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
-  .monthnav a.hoje { font-size: .85rem; }
+  .monthnav .seta:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
+  .monthnav .mes-atual:hover { border-color: var(--border); }
+
+  /* Título ao lado da navegação de mês (Início) */
+  .cabeca { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .cabeca h1 { margin: .25rem 0 1rem; }
+  .cabeca .monthnav { margin: 0 0 1rem; }
 
   /* Título seguido da navegação de mês: a margem do título já separa, sem somar */
   h1 + .monthnav { margin-top: -.5rem; }
+
+  /* Rodapé do menu lateral: versão */
+  .sidebar-rodape { margin-top: auto; padding: .75rem .6rem 0; border-top: 1px solid var(--border); color: var(--muted); font-size: .8rem; }
+  .sidebar-rodape { display: flex; align-items: center; gap: .4rem; }
+  .sidebar-rodape span { font-variant-numeric: tabular-nums; }
+  .sidebar-rodape a.github { margin-left: auto; display: inline-flex; color: var(--muted); border-radius: 6px; padding: .2rem; }
+  .sidebar-rodape a.github:hover { color: var(--text); background: var(--surface2); text-decoration: none; }
 
   /* Cartões de resumo */
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .75rem; }
@@ -243,11 +285,17 @@
   @media (max-width: 640px) {
     .wrap { padding: 1rem 16px 2rem; }
     h1 { font-size: 1.3rem; }
-    .topbar-inner { padding: .5rem 16px; gap: .75rem; }
-    .menu a { padding: .45rem .7rem; }
+    body { padding-left: 0; padding-top: 52px; }
+    .sidebar { transform: translateX(-100%); transition: transform .2s ease; box-shadow: 4px 0 24px rgba(0,0,0,.45); }
+    html.menu-aberto .sidebar { transform: none; }
+    html.menu-oculto body { padding-left: 0; }
+    html.menu-oculto .sidebar { display: flex; }
+    html.menu-oculto .menu-abrir { display: inline-flex; }
+    .menu-abrir { display: inline-flex; }
     .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .card .val { font-size: 1.15rem; }
-    .monthnav strong { min-width: 7rem; font-size: 1.05rem; }
+    .monthnav .mes-atual { min-width: 0; padding: 0 .75rem; }
+    .monthnav .mes-atual strong { font-size: .95rem; }
     .panel { overflow-x: auto; padding: .75rem; }
     .panel table { min-width: 520px; }
     table { font-size: .85rem; }

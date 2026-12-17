@@ -32,7 +32,7 @@ from playwright.sync_api import sync_playwright
 
 PASTA_FINANCAS = Path(__file__).resolve().parents[1]
 DOCS = PASTA_FINANCAS.parent / "docs"
-CSV_DEMO = PASTA_FINANCAS / "scripts" / "demo"
+OFX_DEMO = PASTA_FINANCAS / "scripts" / "demo"
 CDN_CHART = "https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"
 LARGURA, ALTURA = 1280, 900
 
@@ -109,13 +109,13 @@ def main() -> None:
         ir("/parcelados/importar")
         foto("importar")
 
-        # total = soma das compras do CSV (sem pagamento e estorno), campo obrigatório na importação
+        # total em branco: o app usa o saldo (BALAMT) do OFX
         for nome, arquivo, mes_num, total in (
-            ("importar1", "fatura_nov.csv", "11", "1.021,82"),
-            ("importar2", "fatura_dez.csv", "12", "1.344,59"),
+            ("importar1", "fatura_nov.ofx", "11", ""),
+            ("importar2", "fatura_dez.ofx", "12", ""),
         ):
             ir("/parcelados/importar")
-            pagina.set_input_files('input[name="arquivo"]', str(CSV_DEMO / arquivo))
+            pagina.set_input_files('input[name="arquivo"]', str(OFX_DEMO / arquivo))
             pagina.select_option('select[name="cartao_id"]', label="Nubank")
             pagina.select_option('select[name="mes_num"]', value=mes_num)
             pagina.select_option('select[name="ano"]', value="2026")

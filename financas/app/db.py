@@ -38,6 +38,7 @@ NEW_COLUMNS = [
     ("installment_plan", "dividido_de_id", "INTEGER"),
     ("installment_plan", "fatura_origem_id", "INTEGER"),
     ("installment_plan", "desde_fatura", "INTEGER NOT NULL DEFAULT 0"),
+    ("installment_plan", "origem_fitid", "VARCHAR NOT NULL DEFAULT ''"),
 ]
 
 

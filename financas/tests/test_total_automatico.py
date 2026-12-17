@@ -1,5 +1,5 @@
-from app.services.fatura_nubank import ler_descontos, ler_estornos, ler_fatura_completa
-from app.services.importacao import total_do_csv
+from ofx_fixtures import ler_descontos, ler_estornos, ler_fatura_completa
+from app.services.importacao import total_do_arquivo
 
 CSV = (
     "date,title,amount\n"
@@ -12,21 +12,21 @@ CSV = (
 
 
 def test_total_soma_compras_e_desconta_estornos_e_descontos():
-    total = total_do_csv(ler_fatura_completa(CSV), ler_descontos(CSV), ler_estornos(CSV))
+    total = total_do_arquivo(ler_fatura_completa(CSV), ler_descontos(CSV), ler_estornos(CSV))
     assert total == 12700  # 100 + 50 - 20 - 3
 
 
 def test_pagamento_recebido_nao_entra_no_total():
     compras = ler_fatura_completa(CSV)
     assert all("Pagamento" not in l.nome_original for l in compras)
-    assert total_do_csv(compras) == 15000  # só as compras, sem descontar nada
+    assert total_do_arquivo(compras) == 15000  # só as compras, sem descontar nada
 
 
 def test_estorno_nao_vira_compra_mas_diminui_o_total():
     compras = ler_fatura_completa(CSV)
     assert all("Estorno" not in l.nome_original for l in compras)
     estornos = ler_estornos(CSV)
-    assert total_do_csv(compras, estornos=estornos) == 13000  # 15000 - 2000
+    assert total_do_arquivo(compras, estornos=estornos) == 13000  # 15000 - 2000
 
 
 def test_pagamento_com_outro_nome_nao_e_ignorado():

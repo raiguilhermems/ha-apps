@@ -8,7 +8,7 @@ from sqlmodel import select
 from app.db import _backfill
 from app.models import Account, FaturaCartao, FaturaItem, Tag, Transaction
 from app.services.cartoes import criar, excluir_item, lancar_fatura
-from app.services.fatura_nubank import ler_fatura_completa
+from ofx_fixtures import ler_fatura_completa
 from app.services.importacao import gravar, montar_previa
 from app.services.parcelados import renomear_pessoa
 
@@ -74,7 +74,7 @@ def test_renomear_pessoa_atualiza_fatura_sem_duplicar_reembolso(session):
     ).all()
     assert len(reembolsos) == 1
     assert reembolsos[0].description.startswith("Ana Maria · ")
-    assert "/11/2026 · " in reembolsos[0].description
+    assert "/2026" not in reembolsos[0].description  # sem data: a data já aparece no vencimento
 
     # Lançar a fatura de novo com o mesmo total não pode criar outro reembolso
     cartao = session.exec(select(Account)).one()

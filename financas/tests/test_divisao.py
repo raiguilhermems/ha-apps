@@ -7,7 +7,7 @@ from sqlmodel import select
 
 from app.models import Account, FaturaCartao, FaturaItem, InstallmentPlan, Transaction
 from app.services.cartoes import terceiro_previsto
-from app.services.fatura_nubank import ler_descontos, ler_fatura_completa
+from ofx_fixtures import csv_para_ofx, ler_descontos, ler_fatura_completa
 from app.services.importacao import _dividido_do_grupo, gravar, montar_previa, sem_pessoa
 from app.services.parcelados import converter_para_receber, delete_plan, schedule_summaries
 from app.services.util import current_month
@@ -190,8 +190,8 @@ def test_erro_na_gravacao_devolve_a_previa_com_o_que_foi_digitado(session):
     from app.routers.importacao import _aplicar_formulario, _contexto_previa
 
     csv = fatura(linha("Loja Teste - Parcela 3/10", "300,00"))
-    ctx = _contexto_previa(session, csv, "Nubank", VENC, TOTAL, None, None)
-    assert "Loja Teste" in ctx["csv_texto"]
+    ctx = _contexto_previa(session, csv_para_ofx(csv), "Nubank", VENC, TOTAL, None, None)
+    assert "Loja Teste" in ctx["arquivo_texto"]
 
     form = _Formulario({
         "indices": "0",

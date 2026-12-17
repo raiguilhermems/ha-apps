@@ -1,6 +1,5 @@
-"""Importação da fatura do Nubank: envio do CSV, prévia e gravação."""
+"""Importação da fatura do Nubank: envio do OFX, prévia e gravação."""
 
-import csv
 from datetime import date
 from urllib.parse import quote
 
@@ -18,12 +17,13 @@ from app.services.fatura_nubank import (
     ler_descontos,
     ler_estornos,
     ler_fatura_completa,
+    ler_saldo,
     limpa_nome,
 )
 from app.services.importacao import (
     analisar_fatura,
     diferenca_total,
-    total_do_csv,
+    total_do_arquivo,
     estornos_previa,
     gravar,
     marcar_possiveis_estornos,
@@ -31,7 +31,7 @@ from app.services.importacao import (
     sem_pessoa,
 )
 from app.services.tags import validar_categorias_livres
-from app.services.util import parse_brl
+from app.services.util import campo_brl, parse_brl
 from app.web import RedirectResponse, templates
 
 router = APIRouter()
@@ -103,7 +103,7 @@ def _contexto_previa(
     dia_novo: str | None,
     fechamento_novo: str | None,
 ) -> dict:
-    """Tudo o que a tela de prévia precisa, a partir do CSV. Não grava nada."""
+    """Tudo o que a tela de prévia precisa, a partir do OFX. Não grava nada."""
     linhas: list[LinhaFatura] = ler_fatura_completa(conteudo)
     descontos: list[DescontoLinha] = ler_descontos(conteudo)
     estornos: list[EstornoLinha] = ler_estornos(conteudo)
@@ -122,13 +122,15 @@ def _contexto_previa(
         "fechamento_novo": fechamento_novo,
         "pessoas": pessoas,
         "total_cents": total_cents,
-        "soma_csv": sum(l.valor_cents for l in linhas),
+        "total_texto": campo_brl(total_cents),
+        "soma_cents": total_do_arquivo(linhas, descontos, estornos),
+        "soma_arquivo": sum(l.valor_cents for l in linhas),
         "soma_descontos": sum(d.valor_cents for d in descontos),
         "soma_estornos": sum(e.valor_cents for e in estornos),
         "avisos": analise["avisos"],
         "estornos": estornos_previa(previa, estornos),
         "diferenca": diferenca_total(linhas, total_cents, descontos, estornos),
-        "csv_texto": decodifica(conteudo),
+        "arquivo_texto": decodifica(conteudo),
     }
 
 
@@ -149,17 +151,17 @@ def _aplicar_formulario(previa: list[dict], form) -> None:
 
 def _reexibir_previa(request: Request, session: Session, form, mensagem: str):
     """Erro na gravação: mostra a prévia de novo, com o que estava marcado e digitado."""
-    csv_texto = str(form.get("csv_texto", ""))
+    arquivo_texto = str(form.get("arquivo_texto", ""))
     cartao = str(form.get("cartao", "")).strip()
-    if not csv_texto.strip() or not cartao:
+    if not arquivo_texto.strip() or not cartao:
         return _volta(mensagem)
     try:
-        total_cents = int(str(form.get("total_fatura", "0")))
+        total_cents = parse_brl(str(form.get("total_fatura", "")))
         vencimento = date.fromisoformat(str(form["vencimento"]))
         dia_novo = str(form.get("dia_novo", "")).strip() or None
         fechamento_novo = str(form.get("fechamento_novo", "")).strip() or None
         ctx = _contexto_previa(
-            session, csv_texto.encode("utf-8"), cartao, vencimento, total_cents, dia_novo, fechamento_novo
+            session, arquivo_texto.encode("utf-8"), cartao, vencimento, total_cents, dia_novo, fechamento_novo
         )
         ctx["terceiro_manual"] = str(form.get("terceiro_manual", "")).strip()
         ctx["pessoa_manual"] = str(form.get("pessoa_manual", "")).strip()
@@ -181,9 +183,6 @@ async def importar_previa(
     novo_fechamento: str = Form(""),
     mes_num: str = Form(...),
     ano: str = Form(...),
-    total: str = Form(""),
-    terceiro_manual: str = Form(""),
-    pessoa_manual: str = Form(""),
     session: Session = Depends(get_session),
 ):
     try:
@@ -191,25 +190,19 @@ async def importar_previa(
         linhas: list[LinhaFatura] = ler_fatura_completa(conteudo)
         descontos: list[DescontoLinha] = ler_descontos(conteudo)
         estornos: list[EstornoLinha] = ler_estornos(conteudo)
-    except (ValueError, csv.Error):
-        return _volta("Não consegui ler este arquivo. Confira se é o CSV da fatura do Nubank.")
+    except ValueError as e:
+        return _volta(f"Não consegui ler este arquivo. Confira se é o OFX da fatura do Nubank. ({e})")
     if not linhas:
         return _volta("Nenhuma compra encontrada neste arquivo.")
 
     try:
-        if total.strip():
-            # Total digitado vale como está; a prévia avisa se não bater com o CSV
-            try:
-                total_cents = parse_brl(total)
-            except ValueError:
-                raise ValueError("Total da fatura inválido. Use o formato 1.234,56")
-            if total_cents <= 0:
-                raise ValueError("O total da fatura deve ser maior que zero")
-        else:
-            # Em branco: o app soma as compras e desconta estornos e descontos de antecipação
-            total_cents = total_do_csv(linhas, descontos, estornos)
-            if total_cents <= 0:
-                raise ValueError("A soma do arquivo não dá um total positivo. Confira o arquivo ou digite o total")
+        # O total pré-preenchido é o saldo do arquivo (BALAMT); sem ele, a soma das linhas.
+        # Você pode editar o valor na prévia.
+        total_cents = ler_saldo(conteudo)
+        if total_cents is None:
+            total_cents = total_do_arquivo(linhas, descontos, estornos)
+        if total_cents <= 0:
+            raise ValueError("Não achei o total no arquivo. Confira se é o OFX completo da fatura.")
         mes = f"{int(ano):04d}-{int(mes_num):02d}"
         nome_cartao, dia_pagamento, dia_fech = _escolher_cartao(session, cartao_id, novo_nome, novo_dia, novo_fechamento)
         vencimento = vencimento_fatura(mes, dia_pagamento)
@@ -221,8 +214,9 @@ async def importar_previa(
     dia_novo = dia_pagamento if not cartao_id.strip() else None
     fechamento_novo = dia_fech if not cartao_id.strip() else None
     ctx = _contexto_previa(session, conteudo, nome_cartao, vencimento, total_cents, dia_novo, fechamento_novo)
-    ctx["terceiro_manual"] = terceiro_manual.strip()
-    ctx["pessoa_manual"] = pessoa_manual.strip()
+    ctx["terceiro_manual"] = ""
+    ctx["pessoa_manual"] = ""
+    ctx["total_do_arquivo"] = ler_saldo(conteudo) is not None
     return templates.TemplateResponse(request, "previa_fatura.html", ctx)
 
 
@@ -234,7 +228,12 @@ async def importar_confirmar(request: Request, session: Session = Depends(get_se
     if not cartao:
         return _volta("Cartão não informado")
     vencimento = date.fromisoformat(str(form["vencimento"]))
-    total_cents = int(str(form["total_fatura"]))
+    try:
+        total_cents = parse_brl(str(form.get("total_fatura", "")))
+    except ValueError:
+        return _reexibir_previa(request, session, form, "Total da fatura inválido. Use o formato 1.234,56. Nada foi gravado.")
+    if total_cents <= 0:
+        return _reexibir_previa(request, session, form, "O total da fatura deve ser maior que zero. Nada foi gravado.")
     terceiro_manual_cents = _reais_opcional(str(form.get("terceiro_manual", "")))
     pessoa_manual = str(form.get("pessoa_manual", "")).strip()
     if terceiro_manual_cents > 0 and not pessoa_manual:

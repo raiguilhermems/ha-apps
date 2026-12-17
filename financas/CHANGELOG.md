@@ -14,7 +14,6 @@
 - Início: as tabelas de Receitas, Despesas e Terceiros têm as mesmas larguras de coluna, então ficam alinhadas.
 - Menu: passou de barra no topo para menu lateral, com as páginas em grupos. Ele pode ser ocultado com o botão «; o estado fica salvo no navegador. No celular, o menu abre por cima da tela.
 - Menu: a versão aparece no rodapé do menu lateral.
-- Documentação: README, HANDOFF e DOCS atualizados. O HANDOFF traz o plano da próxima versão: separar a prévia da fatura por final de cartão, com as notificações de compra do iPhone recebidas por webhook.
 - Meses: a navegação ficou num bloco único, com setas, o mês por extenso ("Dezembro 2026") e botão para voltar ao mês atual. É a mesma em todas as telas que têm mês.
 
 ## 2026.12.3 — 15/12/2026

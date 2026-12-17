@@ -167,7 +167,7 @@ Cada valor deve entrar em **um só lugar**. Antes de lançar, veja qual caso é 
 | Compra sua à vista no cartão | Dentro do total da fatura, em Cartões | Não lançar a compra no Início |
 | Compra à vista de outra pessoa, que ela vai te devolver | Importação da fatura, marcando "de outra pessoa" (gera reembolso) | Não informar esse valor também em Pago por terceiro |
 | Compra parcelada de outra pessoa, que ela vai te devolver | Importação da fatura, marcando "de outra pessoa" (Parcelados → A receber) | Não informar esse valor também em Pago por terceiro |
-| Cartão usado por outra pessoa, sem a fatura detalhada | Pago por terceiro à mão, em Cartões, com o total que ela gasta | Não lançar esse valor também como receita avulsa |
+| Cartão usado por outra pessoa, sem o CSV detalhado | Pago por terceiro à mão, em Cartões, com o total que ela gasta | Não lançar esse valor também como receita avulsa |
 | Conta fixa, como luz ou aluguel | Recorrentes | Não criar lançamento manual para o mesmo mês |
 | Total da fatura do cartão | Cartões, em Lançar fatura | Não criar a fatura à mão no Início |
 

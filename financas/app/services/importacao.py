@@ -1,15 +1,15 @@
-"""Prévia e gravação da importação da fatura do Nubank.
+"""Prévia e gravação da importação da fatura do Nubank (arquivo OFX).
 
-A prévia separa as linhas do CSV em duas partes:
+A prévia separa as linhas do arquivo em duas partes:
 - Parcelados: cada compra vira um plano (do cartão, ou a receber se for de terceiro). A mesma
-  compra pode aparecer mais de uma vez no CSV, quando você adiantou parcelas: a menor parcela é a
+  compra pode aparecer mais de uma vez no arquivo, quando você adiantou parcelas: a menor parcela é a
   do mês da fatura, e as demais são adiantadas. Elas ficam pendentes até a fatura ser marcada
   como paga; aí são quitadas, e o desconto recebido fica registrado no plano.
 - Compras de vencimento (à vista): entram na fatura como itens, para conferência. Se forem de
   terceiro, geram um reembolso no vencimento da fatura.
 
-O total da fatura é digitado por você. O CSV só classifica as linhas; se a soma dele não bater
-com o total, a prévia mostra um aviso, mas não impede a gravação.
+O total da fatura vem do saldo do arquivo (BALAMT), salvo se você digitar outro. A soma das compras
+é só uma conferência: se não bater com o total, a prévia mostra um aviso, mas não impede a gravação.
 """
 
 from datetime import date
@@ -70,7 +70,14 @@ def _plano_existente(session: Session, linha: LinhaFatura, card_id: int) -> Inst
             InstallmentPlan.dividido_de_id.is_(None),
         )
     ).all()
+    if linha.fitid:
+        # O FITID identifica o plano no banco: é a forma segura de reconhecer a compra
+        for p in planos:
+            if p.origem_fitid and p.origem_fitid == linha.fitid:
+                return p
     for p in planos:
+        if p.origem_fitid and linha.fitid:
+            continue  # plano de outra compra, mesmo que o nome seja igual
         if p.origem_csv:
             mesmo_nome = chave_nome(limpa_nome(p.origem_csv)) == chave_nome(linha.nome)
         else:
@@ -102,7 +109,7 @@ def _ignorada(session: Session, linha: LinhaFatura, card_id: int) -> bool:
 def _itens_registrada(
     session: Session, linha: LinhaFatura, card_id: int, usados: set[int]
 ) -> list[FaturaItem]:
-    """Itens à vista já lançados, para esta linha do CSV: mesma data, título e valor.
+    """Itens à vista já lançados, para esta linha do arquivo: mesma data, título e valor.
 
     Cada item serve a uma linha só (usados), para compras iguais no mesmo dia não se misturarem.
     Com parte de terceiro são duas linhas (sua e de terceiro), que somam o valor da compra.
@@ -217,12 +224,12 @@ def _dividido_do_grupo(itens: list[dict]) -> int:
     return dividido
 
 
-def total_do_csv(
+def total_do_arquivo(
     linhas: list[LinhaFatura],
     descontos: list[DescontoLinha] | tuple = (),
     estornos: list[EstornoLinha] | tuple = (),
 ) -> int:
-    """Total da fatura pelo próprio CSV: compras, menos estornos e descontos de antecipação."""
+    """Total da fatura pelas próprias linhas: compras, menos estornos e descontos de antecipação."""
     return (
         sum(l.valor_cents for l in linhas)
         - sum(d.valor_cents for d in descontos)
@@ -236,8 +243,10 @@ def diferenca_total(
     descontos: list[DescontoLinha] | tuple = (),
     estornos: list[EstornoLinha] | tuple = (),
 ) -> int:
-    """Total informado menos o total calculado pelo CSV. Zero quando batem. Só serve de aviso."""
-    return total_cents - total_do_csv(linhas, descontos, estornos)
+    """Total informado menos a soma das linhas. Zero quando batem (ou diferem só em 1 centavo, arredondamento
+    do banco). Só serve de aviso."""
+    diferenca = total_cents - total_do_arquivo(linhas, descontos, estornos)
+    return 0 if abs(diferenca) <= 1 else diferenca
 
 
 def _e_estorno_da(r: dict, e: EstornoLinha) -> bool:
@@ -257,7 +266,7 @@ def marcar_possiveis_estornos(previa: list[dict], estornos: list[EstornoLinha] |
 
 
 def estornos_previa(previa: list[dict], estornos: list[EstornoLinha] | tuple = ()) -> list[dict]:
-    """Estornos do CSV, para conhecimento. Diz se a compra estornada também está na prévia."""
+    """Estornos do arquivo, para conhecimento. Diz se a compra estornada também está na prévia."""
     return [
         {
             "data": e.data,
@@ -291,7 +300,7 @@ def _tx_parcela(session: Session, plan_id: int, n: int) -> Transaction | None:
 
 
 def _agrupar(linhas: list[LinhaFatura]) -> list[list[int]]:
-    """Agrupa as linhas parceladas por compra: mesmo nome, total e valor.
+    """Agrupa as linhas parceladas por compra: mesmo FITID (ou, sem ele, mesmo nome), total e valor.
 
     Duas linhas com o mesmo número de parcela não são a mesma compra (são compras iguais), então
     ficam em grupos separados.
@@ -302,8 +311,12 @@ def _agrupar(linhas: list[LinhaFatura]) -> list[list[int]]:
             continue
         for g in grupos:
             a = linhas[g[0]]
+            if a.fitid and l.fitid:
+                mesma = a.fitid == l.fitid
+            else:
+                mesma = chave_nome(a.nome) == chave_nome(l.nome)
             if (
-                chave_nome(a.nome) == chave_nome(l.nome)
+                mesma
                 and a.total == l.total
                 and abs(a.valor_cents - l.valor_cents) <= TOLERANCIA_CENTAVOS
                 and all(linhas[j].parcela != l.parcela for j in g)
@@ -316,20 +329,26 @@ def _agrupar(linhas: list[LinhaFatura]) -> list[list[int]]:
 
 
 def vincular_descontos(
-    nomes: dict[str, str], descontos: list[DescontoLinha]
+    nomes: dict[str, str], descontos: list[DescontoLinha], fitids: dict[str, str] | None = None
 ) -> tuple[dict[str, int], list[str]]:
-    """Liga cada desconto à compra de mesmo nome. Devolve (desconto por grupo, avisos).
+    """Liga cada desconto à compra. Devolve (desconto por grupo, avisos).
 
-    A ligação só acontece quando há exatamente uma compra com esse nome no CSV. Caso contrário o
-    desconto não é gravado, e a prévia avisa para conferir.
+    Pelo FITID do desconto quando ele bate com uma compra do arquivo. Sem isso, liga pelo nome, e só
+    quando há exatamente uma compra com esse nome. Caso contrário o desconto não é gravado, e a prévia
+    avisa para conferir.
     """
     por_nome: dict[str, list[str]] = {}
     for grupo, nome in nomes.items():
         por_nome.setdefault(chave_nome(nome), []).append(grupo)
+    por_fitid = {f: g for g, f in (fitids or {}).items() if f}
 
     atribuido: dict[str, int] = {}
     avisos: list[str] = []
     for d in descontos:
+        if d.fitid and d.fitid in por_fitid:
+            g = por_fitid[d.fitid]
+            atribuido[g] = atribuido.get(g, 0) + d.valor_cents
+            continue
         candidatos = por_nome.get(chave_nome(d.nome), [])
         if len(candidatos) == 1:
             atribuido[candidatos[0]] = atribuido.get(candidatos[0], 0) + d.valor_cents
@@ -404,7 +423,8 @@ def analisar_fatura(
 
     grupos = _agrupar(linhas)
     nomes = {f"g{k}": linhas[idxs[0]].nome for k, idxs in enumerate(grupos)}
-    desconto_do_grupo, avisos = vincular_descontos(nomes, list(descontos))
+    fitids = {f"g{k}": linhas[idxs[0]].fitid for k, idxs in enumerate(grupos)}
+    desconto_do_grupo, avisos = vincular_descontos(nomes, list(descontos), fitids)
 
     for k, idxs in enumerate(grupos):
         grupo = f"g{k}"
@@ -697,6 +717,7 @@ def _criar_plano_da_compra(
             categorias,
         )
     plano.origem_csv = ancora.nome
+    plano.origem_fitid = ancora.fitid
     session.add(plano)
     session.flush()
     return plano

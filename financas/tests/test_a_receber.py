@@ -4,7 +4,7 @@ import pytest
 from sqlmodel import select
 
 from app.models import ImportacaoIgnorada, InstallmentPlan, Tag, Transaction, TransactionTag
-from app.services.fatura_nubank import ler_fatura
+from ofx_fixtures import ler_fatura
 from app.services.importacao import gravar, montar_previa
 from app.services.parcelados import create_plan, generate_installments, schedule_summaries, update_plan
 from app.services.summary import monthly_summary

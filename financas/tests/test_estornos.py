@@ -2,7 +2,8 @@
 
 from datetime import date
 
-from app.services.fatura_nubank import LinhaFatura, ler_estornos, ler_fatura_completa
+from app.services.fatura_nubank import LinhaFatura
+from ofx_fixtures import ler_estornos, ler_fatura_completa
 from app.services.importacao import diferenca_total, estornos_previa, marcar_possiveis_estornos
 
 
